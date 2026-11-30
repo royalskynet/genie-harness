@@ -108,6 +108,11 @@ def main():
         reason = lints[0] if lints else (" ".join(takes) if takes and len(takes) == len(questions) else None)
         if reason:
             log_deny("lint" if lints else "take", questions)
+            try:
+                import gate_log
+                gate_log.record("decide", "deny", session_id=data.get("session_id"), tool=data.get("tool_name"))
+            except Exception:
+                pass
             json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                               "permissionDecision": "deny",
                                               "permissionDecisionReason": SOURCE + reason}}, sys.stdout)

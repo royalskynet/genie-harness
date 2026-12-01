@@ -178,10 +178,6 @@ class GetTest(unittest.TestCase):
         self.assertFalse((self.home / ".claude" / "skills" / "wheel").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PinnedGetTest(unittest.TestCase):
     """Real local Git history; only the network clone URL is intercepted."""
     def setUp(self):
@@ -213,6 +209,8 @@ class PinnedGetTest(unittest.TestCase):
         self.latest = self.git('rev-parse', 'HEAD').strip()
         self.bin = self.base / 'bin'
         self.bin.mkdir()
+        # Keep the Git wrapper and installer on the test interpreter.
+        (self.bin / 'python3').symlink_to(sys.executable)
         wrapper = self.bin / 'git'
         # Use positional argv, never eval or shell-interpolate fixture paths.
         wrapper.write_text('#!/usr/bin/env python3\nimport os, sys\na=sys.argv[1:]\n'
@@ -281,3 +279,7 @@ class PinnedGetTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(local.read_text(), 'keep')
         self.assertFalse((self.home / 'unapproved-ran').exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

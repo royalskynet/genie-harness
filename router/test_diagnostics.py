@@ -82,8 +82,19 @@ class DiagnosticsTest(unittest.TestCase):
 
     def test_state_permission_error_keeps_gate_open(self):
         import wheel_gate
+        original_stat = os.stat
+
+        def stat_for_gate(path, *args, **kwargs):
+            if os.fspath(path) == '/blocked/gate':
+                raise PermissionError()
+            return original_stat(path, *args, **kwargs)
+
         with patch.object(wheel_gate, 'gate_path', return_value='/blocked/gate'), \
-             patch.object(wheel_gate.os, 'stat', side_effect=PermissionError()), \
+             patch.object(wheel_gate.os, 'stat', side_effect=stat_for_gate), \
              patch.object(wheel_gate, 'mark_seen'), patch.object(wheel_gate, 'fresh', return_value=False):
             self.assertEqual(wheel_gate.hook(json.dumps(dict(tool_name='Write', tool_input={'file_path': '/new.py'}))), '')
         self.assertEqual(self.records()[-1]['exception_type'], 'PermissionError')
+
+
+if __name__ == "__main__":
+    unittest.main()

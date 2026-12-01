@@ -33,6 +33,13 @@ session. Flag older than 6h is stale (a resumed session), killed by
 GENIE_WHEEL_GATE=0, and fails OPEN on any exception like every other hook here.
 """
 import json
+
+try:
+    from diagnostics import record as _diagnostic
+except Exception:
+    def _diagnostic(*args):
+        pass
+
 import os
 import re
 import sys
@@ -91,7 +98,8 @@ def open_gate(session_id):
                 f.write("0")
         else:
             os.utime(path, None)
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'open_gate', _error)
         pass
 
 
@@ -106,14 +114,16 @@ def mark_seen(session_id):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write("1")
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'mark_seen', _error)
         pass
 
 
 def fresh(path):
     try:
         return time.time() - os.stat(path).st_mtime <= STALE_SECONDS
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'fresh', _error)
         return False
 
 
@@ -127,14 +137,16 @@ def research_off():
         res = prefs.resolve(None, persist=False)
         return not res.get("handed_off", {}).get("research") \
             and res.get("blocks", {}).get("research") == "off"
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'research_off', _error)
         return True
 
 
 def clear_gate(session_id):
     try:
         os.unlink(gate_path(session_id))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'clear_gate', _error)
         pass
 
 
@@ -196,7 +208,8 @@ def deny_count(path):
     try:
         with open(path) as f:
             return int(f.read().strip() or 0)
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'deny_count', _error)
         return 0
 
 
@@ -206,7 +219,8 @@ def hook(raw):
         return ""
     try:
         data = json.loads(raw or "{}")
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'hook', _error)
         return ""
     if not isinstance(data, dict):
         return ""
@@ -226,7 +240,8 @@ def hook(raw):
     path = gate_path(session_id)
     try:
         mtime = os.stat(path).st_mtime
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'hook', _error)
         # no gate armed: block the session's first new file once
         if tool_name == "ExitPlanMode" or os.environ.get("GENIE_WHEEL_FIRST") == "0" \
                 or fresh(seen_path(session_id)) or research_off():
@@ -246,7 +261,8 @@ def hook(raw):
     try:
         with open(path, "w") as f:
             f.write(str(n))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'hook', _error)
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
     return deny(REASON)
@@ -263,7 +279,8 @@ def deny(reason):
 def main():
     try:
         out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'main', _error)
         out = ""  # fail open
     if out:
         sys.stdout.write(out)

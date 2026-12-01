@@ -30,6 +30,13 @@ CLI: `genie_router.py "some text"`  or  `echo text | genie_router.py --text`.
 Hook: `genie_router.py [--host codex|claude]` with the hook JSON on stdin.
 """
 import json
+
+try:
+    from diagnostics import record as _diagnostic
+except Exception:
+    def _diagnostic(*args):
+        pass
+
 import os
 import re
 import shlex
@@ -95,7 +102,8 @@ def _check_long_session(data):
     """
     try:
         threshold = int(os.environ.get("GENIE_LONG_SESSION_MIN", str(LONG_SESSION_DEFAULT_MIN)))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', '_check_long_session', _error)
         threshold = LONG_SESSION_DEFAULT_MIN
     if threshold == 0:
         return None
@@ -129,9 +137,11 @@ def _check_long_session(data):
                             ts_str = ts_str[:-1] + "+00:00"
                         ts = datetime.fromisoformat(ts_str)
                         break
-                except Exception:
+                except Exception as _error:
+                    _diagnostic('genie_router', '_check_long_session', _error)
                     continue
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', '_check_long_session', _error)
         return None
 
     if ts is None:
@@ -159,7 +169,8 @@ def _check_long_session(data):
         # Write new mark
         with open(mark_path, "w", encoding="utf-8") as f:
             f.write(str(int(time.time())))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', '_check_long_session', _error)
         pass  # throttle is best-effort
 
     return (
@@ -174,7 +185,8 @@ def _check_long_session(data):
 try:
     sys.path.insert(0, HERE)
     import route_ext as rx
-except Exception:
+except Exception as _error:
+    _diagnostic('genie_router', '_check_long_session', _error)
     rx = None
 
 
@@ -407,7 +419,8 @@ def log_route(text, intent, score, via, conf, ext=None):
         if os.environ.get("GENIE_REPLAY") not in (None, "", "0"):
             rec["replay"] = True
         _append_line(path, json.dumps(rec, ensure_ascii=False))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', 'log_route', _error)
         pass
 
 
@@ -623,7 +636,8 @@ def _run_ext(cmd, payload, timeout):
         p = subprocess.run(cmd, input=json.dumps(payload, ensure_ascii=False),
                            capture_output=True, text=True, timeout=timeout)
         return p.stdout.strip() if p.returncode == 0 else ""
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', '_run_ext', _error)
         return ""
 
 
@@ -730,7 +744,8 @@ def hook(raw, host="codex"):
     Fails open per part."""
     try:
         data = json.loads(raw)
-    except Exception:
+    except Exception as _error:
+        _diagnostic('genie_router', 'hook', _error)
         # stdin on this path is always the host's hook JSON. Treating an
         # unparseable payload as the prompt classifies the envelope itself.
         return ""
@@ -820,7 +835,8 @@ def main():
         # Notes the Stop gates deferred last turn (defer.py) ride in front of the tag.
         try:
             note = defer.drain(json.loads(raw).get("session_id"))
-        except Exception:
+        except Exception as _error:
+            _diagnostic('genie_router', 'main', _error)
             note = ""
         if note:
             ctx = note + ("\n" + ctx if ctx else "")

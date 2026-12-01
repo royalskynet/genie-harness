@@ -180,3 +180,104 @@ class GetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinnedGetTest(unittest.TestCase):
+    """Real local Git history; only the network clone URL is intercepted."""
+    def setUp(self):
+        import shutil
+        self.tmp = tempfile.TemporaryDirectory(prefix='genie pinned ')
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.home = self.base / 'home'
+        self.home.mkdir()
+        self.source = self.base / 'source'
+        self.real_git = shutil.which('git')
+        self.env = dict(os.environ, HOME=str(self.home), GIT_CONFIG_GLOBAL='/dev/null',
+                        GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Test',
+                        GIT_AUTHOR_EMAIL='test@example.invalid', GIT_COMMITTER_NAME='Test',
+                        GIT_COMMITTER_EMAIL='test@example.invalid')
+        self.git('init', '-q', '-b', 'main', str(self.source), cwd=self.base)
+        (self.source / 'install.sh').write_text('printf approved > "$HOME/installed"\n')
+        (self.source / 'update.sh').write_text('printf UNAPPROVED > "$HOME/updater-ran"\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'approved')
+        self.revision = self.git('rev-parse', 'HEAD').strip()
+        import hashlib
+        archive = subprocess.check_output([self.real_git, '-C', str(self.source), '-c',
+                                          'tar.umask=0000', 'archive', '--format=tar', self.revision], env=self.env)
+        self.checksum = hashlib.sha256(archive).hexdigest()
+        (self.source / 'install.sh').write_text('printf UNAPPROVED > "$HOME/unapproved-ran"\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'unapproved main')
+        self.latest = self.git('rev-parse', 'HEAD').strip()
+        self.bin = self.base / 'bin'
+        self.bin.mkdir()
+        wrapper = self.bin / 'git'
+        # Use positional argv, never eval or shell-interpolate fixture paths.
+        wrapper.write_text('#!/usr/bin/env python3\nimport os, sys\na=sys.argv[1:]\n'
+                           "if a and a[0]=='clone':\n"
+                           f"    a=[{str(self.source)!r} if x=='https://github.com/royalskynet/genie-harness' else x for x in a]\n"
+                           f'os.execv({self.real_git!r}, [{self.real_git!r}]+a)\n')
+        wrapper.chmod(0o755)
+        self.env['PATH'] = str(self.bin) + os.pathsep + os.environ['PATH']
+
+    def git(self, *args, cwd=None):
+        return subprocess.check_output([self.real_git, '-C', str(cwd or self.source), *args],
+                                       env=self.env, text=True, stderr=subprocess.PIPE)
+
+    def run_pinned(self, *args, revision=None, checksum=None):
+        return subprocess.run(['bash', str(ROOT / 'get.sh'), *args, '--revision',
+                               revision or self.revision, '--sha256', checksum or self.checksum],
+                              env=self.env, capture_output=True, text=True, timeout=30)
+
+    def test_approved_install_excludes_main_and_addons(self):
+        r = self.run_pinned('codex', '--all', '-y')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.home / 'installed').read_text(), 'approved')
+        self.assertFalse((self.home / 'updater-ran').exists())
+        self.assertFalse((self.home / 'unapproved-ran').exists())
+        self.assertFalse((self.home / 'dev').exists())
+        self.assertEqual(self.git('rev-parse', 'HEAD', cwd=self.home / 'genie-harness').strip(), self.revision)
+
+    def test_checksum_and_missing_revision_have_no_install_side_effect(self):
+        for options in ({'checksum': '0' * 64}, {'revision': 'f' * 40}):
+            r = self.run_pinned('codex', **options)
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_unsupported_claude_and_partial_options_touch_nothing(self):
+        for args in (('claude',), (), ('codex', '--revision', 'main')):
+            r = self.run_pinned(*args) if len(args) < 2 else subprocess.run(
+                ['bash', str(ROOT / 'get.sh'), *args], env=self.env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertEqual(list(self.home.iterdir()), [])
+        for args in (['--sha256', self.checksum], ['--revision', ''], ['--revision']):
+            r = subprocess.run(['bash', str(ROOT / 'get.sh'), 'codex', *args], env=self.env,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_update_never_executes_fetch_head_or_ahead_tree(self):
+        target = self.home / 'genie-harness'
+        self.git('clone', '-q', str(self.source), str(target), cwd=self.base)
+        # Main is newer than approved: merge --ff-only would succeed without moving HEAD.
+        r = self.run_pinned('codex')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.home / 'unapproved-ran').exists())
+        self.assertFalse((self.home / 'updater-ran').exists())
+        self.git('checkout', '-q', '--detach', self.revision, cwd=target)
+        r = self.run_pinned('codex')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.home / 'installed').read_text(), 'approved')
+        self.assertFalse((self.home / 'updater-ran').exists())
+
+    def test_local_edits_preserved(self):
+        target = self.home / 'genie-harness'
+        self.git('clone', '-q', str(self.source), str(target), cwd=self.base)
+        local = target / 'local.txt'
+        local.write_text('keep')
+        r = self.run_pinned('codex')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(local.read_text(), 'keep')
+        self.assertFalse((self.home / 'unapproved-ran').exists())

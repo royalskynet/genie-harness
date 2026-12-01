@@ -54,6 +54,13 @@ never leave the machine unguarded, and uninstalling the other tool brings this
 gate back on its own.
 """
 import json
+
+try:
+    from diagnostics import record as _diagnostic
+except Exception:
+    def _diagnostic(*args):
+        pass
+
 import os
 import re
 import sys
@@ -443,7 +450,8 @@ def inspect_command(cmd, _depth=0):
                 if pred(_clean_path(m.group(1))):
                     hits.append(("deny", name, reason))
                     return hits
-            except Exception:
+            except Exception as _error:
+                _diagnostic('guard_dangerous', 'inspect_command', _error)
                 continue
 
     # warn tier: only when nothing was denied. Kept narrow on purpose -- a warn on
@@ -454,7 +462,8 @@ def inspect_command(cmd, _depth=0):
             continue
         try:
             path = _clean_path(m.group(1))
-        except Exception:
+        except Exception as _error:
+            _diagnostic('guard_dangerous', 'inspect_command', _error)
             path = ""
         if name == "rm-home-tree" and not re.match(r"^(?:~/|/home/)[^\s]", path):
             continue
@@ -579,7 +588,8 @@ def _git_changes(cwd):
         out = subprocess.run(["git", "-C", cwd or ".", "status", "--porcelain",
                               "--untracked-files=all"], capture_output=True, text=True,
                              timeout=2).stdout
-    except Exception:
+    except Exception as _error:
+        _diagnostic('guard_dangerous', '_git_changes', _error)
         return None
     return [l[3:].split(" -> ")[-1].strip('"') for l in out.splitlines() if len(l) > 3]
 
@@ -684,7 +694,8 @@ def _handed_off():
             return False
         import overlap
         return bool(prefs.owner_of("guard", data, overlap.scan()))
-    except Exception:
+    except Exception as _error:
+        _diagnostic('guard_dangerous', '_handed_off', _error)
         return False
 
 
@@ -708,7 +719,8 @@ def _log_bypass(what):
         os.makedirs(os.path.dirname(log), exist_ok=True)
         with open(log, "a") as fh:
             fh.write("%s\n" % what)
-    except Exception:
+    except Exception as _error:
+        _diagnostic('guard_dangerous', '_log_bypass', _error)
         pass
 
 
@@ -767,7 +779,8 @@ def main():
                 "hookEventName": "PreToolUse",
                 "additionalContext": reason,
             }})
-    except Exception:
+    except Exception as _error:
+        _diagnostic('guard_dangerous', 'main', _error)
         return  # fail open
 
 

@@ -20,8 +20,14 @@ KEY=genie-harness@genie-harness
 PLUGINS="$HOME/.claude/plugins"
 TTY="${GENIE_TTY:-/dev/tty}"  # GENIE_TTY: tests feed answers from a file
 want=auto; full=0; yes=0
+revision=""; checksum=""; pinned=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --revision|--sha256)
+      pinned=1
+      [ $# -ge 2 ] || { echo "genie: $1 requires a value" >&2; exit 2; }
+      if [ "$1" = --revision ]; then revision="$2"; else checksum="$2"; fi
+      shift ;;
     --all) full=1 ;;
     -y|--yes) yes=1 ;;
     claude|codex) want="$1" ;;
@@ -29,6 +35,65 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# Optional audited mode. Verify a Git-generated archive before touching HOME.
+# No updater is executed: the approved tree's installer performs both install
+# and refresh. Add-ons are outside this checksum and deliberately excluded.
+pinned_install() {
+  if ! [[ "$revision" =~ ^[0-9a-f]{40}$ && "$checksum" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "genie: --revision requires a full lowercase commit SHA and --sha256 a SHA-256 of git -c tar.umask=0000 archive --format=tar COMMIT" >&2
+    exit 2
+  fi
+  if [ "$want" != codex ]; then
+    echo "genie: fixed revision is supported only with explicit codex; Claude plugin revision pinning is unsupported" >&2
+    exit 2
+  fi
+  local actual target
+  staging=""
+  staging=$(mktemp -d)
+  trap 'rm -rf -- "$staging"' EXIT
+  git clone -q --no-checkout "https://github.com/$REPO" "$staging/repo"
+  [ "$(git -C "$staging/repo" cat-file -t "$revision")" = commit ] || {
+    echo "genie: revision is not a commit" >&2; exit 1;
+  }
+  git -C "$staging/repo" -c tar.umask=0000 archive --format=tar "$revision" > "$staging/tree.tar"
+  actual=$(python3 - "$staging/tree.tar" <<'PYHASH'
+import hashlib, sys
+h = hashlib.sha256()
+with open(sys.argv[1], 'rb') as stream:
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        h.update(chunk)
+print(h.hexdigest())
+PYHASH
+)
+  if [ "$actual" != "$checksum" ]; then
+    echo "genie: checksum mismatch; installation untouched" >&2
+    exit 1
+  fi
+  git -C "$staging/repo" checkout -q --detach "$revision"
+  target="$HOME/genie-harness"
+  if [ -e "$target" ]; then
+    # Preserve local and untracked files. No FETCH_HEAD code is executed.
+    [ -d "$target/.git" ] || { echo "genie: target is not a git checkout" >&2; exit 1; }
+    [ -z "$(git -C "$target" status --porcelain --untracked-files=all)" ] || {
+      echo "genie: target has local files or edits; installation untouched" >&2; exit 1;
+    }
+    git -C "$target" fetch -q "$staging/repo" "$revision"
+    git -C "$target" merge -q --ff-only "$revision"
+  else
+    mv "$staging/repo" "$target"
+  fi
+  [ "$(git -C "$target" rev-parse HEAD)" = "$revision" ] || {
+    echo "genie: target is ahead of approved revision; installer not executed" >&2; exit 1;
+  }
+  bash "$target/install.sh"
+  echo "genie: Codex installed at approved revision $revision (add-ons excluded)"
+}
+
+if [ "$pinned" = 1 ]; then
+  pinned_install
+  exit 0
+fi
 
 has_claude() { [ "$want" = claude ] || { [ "$want" = auto ] && command -v claude >/dev/null; }; }
 has_codex() { [ "$want" = codex ] || { [ "$want" = auto ] && { command -v codex >/dev/null || [ -d "$HOME/genie-harness/.git" ]; }; }; }

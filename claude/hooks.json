@@ -3,14 +3,22 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/claude/session_start.sh\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/claude/session_start.sh\"",
+            "timeout": 5
+          }
         ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/genie_router.py\" --host claude", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/genie_router.py\" --host claude",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -18,29 +26,62 @@
       {
         "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Read",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/guard_dangerous.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/guard_dangerous.py\"",
+            "timeout": 5
+          }
         ]
       },
       {
         "matcher": "Write|ExitPlanMode|Skill|SlashCommand|Bash",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/wheel_gate.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/wheel_gate.py\"",
+            "timeout": 5
+          }
         ]
-      }
-,
+      },
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/delegate_gate.py\"",
+            "timeout": 5
+          }
+        ]
+      },
       {
         "matcher": "AskUserQuestion",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/decide_gate.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/decide_gate.py\"",
+            "timeout": 5
+          }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/done_gate.py\"", "timeout": 5 },
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/blame_gate.py\"", "timeout": 5 },
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/tone_gate.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/done_gate.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/blame_gate.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/tone_gate.py\"",
+            "timeout": 5
+          }
         ]
       }
     ],
@@ -48,13 +89,21 @@
       {
         "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/fail_streak.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/fail_streak.py\"",
+            "timeout": 5
+          }
         ]
       },
       {
         "matcher": "Bash|Read|Grep|WebFetch|Task",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/big_output_gate.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/big_output_gate.py\"",
+            "timeout": 5
+          }
         ]
       }
     ],
@@ -62,7 +111,11 @@
       {
         "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/fail_streak.py\"", "timeout": 5 }
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/fail_streak.py\"",
+            "timeout": 5
+          }
         ]
       }
     ]

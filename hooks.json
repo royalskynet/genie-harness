@@ -31,6 +31,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 __GENIE_DIR__/router/delegate_gate.py",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

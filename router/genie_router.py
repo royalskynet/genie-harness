@@ -481,7 +481,8 @@ DO = {
                      "be undone. Stop for a yes only on such an action the message does not "
                      "already order.",
     "ambiguous_request": "their goal is not clear yet. Never answer only that you cannot. "
-                         "Ask ONE question that offers at most 3 concrete readings of what "
+                         "Ask ONE question that first pins down the limiting constraint (time, "
+                         "budget, machine, privacy, or exact output), then offers at most 3 concrete readings of what "
                          "you CAN do toward it here (tools on this machine, a free app, a "
                          "script), phrased like 'Do you mean A or B? I can ...'. Say in one "
                          "plain sentence any part you physically cannot do (e.g. hold a "
@@ -525,7 +526,8 @@ DO_NO_WHEEL = {
                    "the symptom, then rerun and paste the real output. Two failed fixes -> "
                    "stop and report that instead of trying a third variant.",
     "ambiguous_request": "their goal is not clear yet. Never answer only that you cannot. "
-                         "Ask ONE question that offers at most 3 concrete readings of what "
+                         "Ask ONE question that first pins down the limiting constraint (time, "
+                         "budget, machine, privacy, or exact output), then offers at most 3 concrete readings of what "
                          "you CAN do toward it here (tools on this machine, a free app, a "
                          "script), phrased like 'Do you mean A or B? I can ...'. Say in one "
                          "plain sentence any part you physically cannot do (e.g. hold a "
@@ -568,6 +570,59 @@ def wheel_ref(res, host):
 # which left the whole wheel-first rule unsaid on the turns that needed it.
 WHEEL_HINT = ("WHEEL (low confidence, not an order): this may be a build-or-choose turn. "
               "If it is, run %s before you design or decide. If it is not, ignore this line.")
+
+LOW_BUILD_WORDS = re.compile(
+    r"\b(?:build|create|make|write|implement|install|choose|pick|select)\b"
+    r"|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|哪個好", re.I)
+
+
+def clarify_state_path(session_id):
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or "")) or "unknown"
+    root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
+    return os.path.join(root, "ambiguous-" + sid)
+
+
+def mark_ambiguous(session_id):
+    try:
+        path = clarify_state_path(session_id)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(str(int(time.time())))
+    except Exception:
+        pass
+
+
+def fresh_ambiguous(session_id):
+    try:
+        return time.time() - os.stat(clarify_state_path(session_id)).st_mtime <= 3600
+    except Exception:
+        return False
+
+
+def clear_ambiguous(session_id):
+    try:
+        os.unlink(clarify_state_path(session_id))
+    except Exception:
+        pass
+
+
+def log_spec_gap(text, session_id):
+    """C3: mechanical shadow telemetry for common missing spec dimensions.
+    It records only which dimension names were absent, never the prompt."""
+    try:
+        dimensions = {
+            "time": r"\b(?:today|tomorrow|deadline|by\s+\w+|within|minutes?|hours?|days?)\b|今天|明天|期限|截止|小時|天內",
+            "budget": r"\$|cost|budget|free|paid|subscription|預算|免費|付費|花錢",
+            "machine": r"mac|windows|linux|iphone|android|browser|本機|電腦|手機|瀏覽器",
+            "output": r"report|table|file|app|script|video|image|slides|報告|表格|檔案|腳本|影片|圖片",
+        }
+        missing = [name for name, pat in dimensions.items()
+                   if not re.search(pat, text or "", re.I)]
+        if missing:
+            import gate_log
+            gate_log.record("clarify", "spec_gap", session_id=session_id, kind=",".join(missing))
+    except Exception:
+        pass
 
 
 HOST_NAME = {"codex": "Codex", "claude": "Claude Code"}
@@ -803,8 +858,14 @@ def hook(raw, host="codex"):
         res = prefs.resolve(text)
         if order:
             lines.append(dispatch(do_intent, res, host))
+            if intent == "continue" and fresh_ambiguous(data.get("session_id")):
+                lines[-1] += " After acting, end with a short ASSUMPTIONS list naming every assumption you used."
+                clear_ambiguous(data.get("session_id"))
+        if order and intent == "ambiguous_request":
+            mark_ambiguous(data.get("session_id"))
+            log_spec_gap(text, data.get("session_id"))
         arm_wheel_gate(data, intent, order, ext_log, res, host)
-        if not order and not abstain and intent in WHEEL_INTENTS:
+        if not order and not abstain and (intent in WHEEL_INTENTS or LOW_BUILD_WORDS.search(text)):
             ref = wheel_ref(res, host)
             if ref:
                 lines.append(WHEEL_HINT % ref)

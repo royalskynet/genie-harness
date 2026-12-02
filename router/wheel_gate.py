@@ -42,6 +42,7 @@ except Exception:
 
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -65,17 +66,18 @@ ADD_FILE = re.compile(r"^\*\*\* Add File: *(.+?) *$", re.M)
 HEREDOC = re.compile(r"<<-?\s*['\"]?\w")
 REDIRECT = re.compile(r"(?:(?<![0-9&>])>(?![>&])|\btee\s+(?:-a\s+)?)\s*['\"]?([^\s'\";|&<>]+)")
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*$|[^/]*[._]test\.[^/]*$)")
+LOOKUP_CMD = "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find \"<what you are building>\""
 REASON_FIRST = (
     "Genie wheel gate: first new file in this session and no prior-art search "
-    "has run yet. Run the wheel skill Quick first (Claude Code: /wheel, Codex: "
-    "$wheel), or check ~/.wheel/registry.tsv for an earlier decision. If wheel "
-    "has nothing to add, say so in one line and try again -- this blocks once."
+    "has run yet. Run this now: " + LOOKUP_CMD + " (or /wheel Quick). Then retry "
+    "the same action. If wheel has nothing to add, say so in one line and retry -- "
+    "this blocks once."
 )
 REASON = (
-    "Genie wheel gate: this turn is about building or choosing, and no prior-art "
-    "search has run yet. Run the wheel skill first (Claude Code: /wheel, Codex: "
-    "$wheel), then redo this. If you already know wheel has nothing to add, say so "
-    "in one line and try again -- the gate opens after the second block."
+    "Genie wheel gate: this turn is about building, choosing, or installing, and "
+    "no prior-art search has run yet. Run this now: " + LOOKUP_CMD + " (or /wheel "
+    "Quick). Then retry the same action. If wheel has nothing to add, say so in one "
+    "line and retry -- the gate opens after the second block."
 )
 
 
@@ -98,6 +100,7 @@ def open_gate(session_id):
                 f.write("0")
         else:
             os.utime(path, None)
+        glog("armed", session_id=session_id)
     except Exception as _error:
         _diagnostic('wheel_gate', 'open_gate', _error)
         pass
@@ -172,6 +175,71 @@ def strings(value):
             yield from strings(v)
 
 
+def glog(result, session_id=None, tool=None):
+    try:
+        import gate_log
+        gate_log.record("wheel", result, session_id=session_id, tool=tool)
+    except Exception:
+        pass
+
+
+def shell_tokens(command):
+    """Tokens of each simple shell command. Enough to know the executable that
+    runs; quoting errors fail closed to whitespace splitting, never to a block."""
+    parts = re.split(r"&&|\|\||[;|\n]", command or "")
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            yield shlex.split(part)
+        except Exception:
+            yield part.split()
+
+
+def _args_after_options(args, valued=()):
+    out = []
+    skip = 0
+    for arg in args:
+        if skip:
+            skip -= 1
+            continue
+        if arg in valued:
+            skip = 1
+            continue
+        if arg.startswith("-"):
+            continue
+        out.append(arg)
+    return out
+
+
+def install_command(command):
+    """True only for an install command naming at least one package.
+    Bare installs and lockfile installs are dependency resolution, not a new
+    selection, so they stay outside the wheel gate."""
+    for tokens in shell_tokens(command):
+        while tokens and ("=" in tokens[0] and not tokens[0].startswith("-") or tokens[0] in ("sudo", "env")):
+            tokens = tokens[1:]
+        if len(tokens) < 3:
+            continue
+        exe, sub = tokens[0], tokens[1]
+        if exe in ("npm", "pnpm", "yarn", "bun") and sub in ("install", "i", "add") \
+                and sub != "ci" and _args_after_options(tokens[2:], ("--save-dev", "--save-exact")):
+            return True
+        if exe in ("pip", "pip3") and sub == "install" and _args_after_options(tokens[2:], ("-r", "--requirement")):
+            return True
+        if exe in ("python", "python3") and len(tokens) >= 5 and tokens[1:3] == ["-m", "pip"] \
+                and tokens[3] == "install" and _args_after_options(tokens[4:], ("-r", "--requirement")):
+            return True
+        if exe == "brew" and sub == "install" and _args_after_options(tokens[2:]):
+            return True
+        if exe == "cargo" and sub == "add" and _args_after_options(tokens[2:]):
+            return True
+        if exe == "go" and sub == "get" and _args_after_options(tokens[2:]):
+            return True
+    return False
+
+
 def new_paths(tool_name, tool_input):
     """-> paths this call would create (may not all be new; is_new decides)."""
     if tool_name == "Write":
@@ -200,6 +268,8 @@ def is_new(path, cwd):
 
 def is_gated(tool_name, tool_input, cwd=""):
     if tool_name == "ExitPlanMode":
+        return True
+    if tool_name == "Bash" and install_command(str(tool_input.get("command") or "")):
         return True
     return any(is_new(p, cwd) for p in new_paths(tool_name, tool_input))
 
@@ -231,6 +301,8 @@ def hook(raw):
     session_id = data.get("session_id")
 
     if ran_wheel(tool_name, tool_input):
+        if fresh(seen_path(session_id)) or os.path.exists(gate_path(session_id)):
+            glog("pass_after_lookup", session_id, tool_name)
         clear_gate(session_id)
         mark_seen(session_id)
         return ""
@@ -245,18 +317,22 @@ def hook(raw):
         # no gate armed: block the session's first new file once
         if tool_name == "ExitPlanMode" or os.environ.get("GENIE_WHEEL_FIRST") == "0" \
                 or fresh(seen_path(session_id)) or research_off():
+            glog("not_gated", session_id, tool_name)
             return ""
         mark_seen(session_id)
         if not fresh(seen_path(session_id)):
             return ""  # cannot remember the block -> do not block
+        glog("deny", session_id, tool_name)
         return deny(REASON_FIRST)
     if time.time() - mtime > STALE_SECONDS:
         clear_gate(session_id)
+        glog("not_gated", session_id, tool_name)
         return ""
 
     n = deny_count(path) + 1
     if n > MAX_DENIES:
         clear_gate(session_id)  # escape valve: never lock a session
+        glog("opened_after_max", session_id, tool_name)
         return ""
     try:
         with open(path, "w") as f:
@@ -265,6 +341,7 @@ def hook(raw):
         _diagnostic('wheel_gate', 'hook', _error)
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
+    glog("deny", session_id, tool_name)
     return deny(REASON)
 
 

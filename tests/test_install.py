@@ -98,7 +98,7 @@ class InstallerTest(unittest.TestCase):
         data = json.loads((codex / "hooks.json").read_text(encoding="utf-8"))
         commands = [h["command"] for entries in data["hooks"].values()
                     for entry in entries for h in entry["hooks"]]
-        for script in ("genie_router.py", "guard_dangerous.py", "wheel_gate.py"):
+        for script in ("genie_router.py", "guard_dangerous.py", "wheel_gate.py", "delegate_gate.py"):
             self.assertTrue(any(script in cmd for cmd in commands),
                             f"missing {script}: {commands}")
 
@@ -139,6 +139,15 @@ class InstallerTest(unittest.TestCase):
                                    script="get.sh", args=("codex",))
         self.assertEqual(partial.returncode, 0, partial.stdout)
         self.assert_genie_hooks(codex)
+        data = json.loads(hooks.read_text(encoding="utf-8"))
+        data["hooks"]["PreToolUse"] = [
+            entry for entry in data["hooks"]["PreToolUse"] if entry.get("matcher") != "spawn_agent"
+        ]
+        hooks.write_text(json.dumps(data), encoding="utf-8")
+        repaired_delegate = self.run_install(source, home, codex, no_numpy=True,
+                                             script="get.sh", args=("codex",))
+        self.assertEqual(repaired_delegate.returncode, 0, repaired_delegate.stdout)
+        self.assert_delegate_hook(home / "genie-harness", codex)
         hooks.write_text("{broken", encoding="utf-8")
         broken = self.run_install(source, home, codex, no_numpy=True,
                                   script="get.sh", args=("codex",))
@@ -185,13 +194,13 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(retry.returncode, 0, retry.stdout)
         self.assertEqual(marker.read_text().strip(), "same-commit")
 
-    def expected_hook(self, repo, matcher=None):
+    def expected_hook(self, repo, matcher=None, script="genie_router.py", event="user_prompt_submit"):
         command = " ".join((
             shlex.quote(sys.executable),
-            shlex.quote(str(repo / "router" / "genie_router.py")),
+            shlex.quote(str(repo / "router" / script)),
         ))
         identity = {
-            "event_name": "user_prompt_submit",
+            "event_name": event,
             "hooks": [{
                 "type": "command",
                 "command": command,
@@ -205,6 +214,19 @@ class InstallerTest(unittest.TestCase):
             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         return command, digest
+
+    def assert_delegate_hook(self, repo, codex):
+        hooks = codex / "hooks.json"
+        registrations = json.loads(hooks.read_text())["hooks"]["PreToolUse"]
+        command, digest = self.expected_hook(repo, "spawn_agent", "delegate_gate.py", "pre_tool_use")
+        matches = [(i, j, entry.get("matcher")) for i, entry in enumerate(registrations)
+                   for j, hook in enumerate(entry["hooks"]) if hook["command"] == command]
+        self.assertEqual(len(matches), 1, matches)
+        i, j, matcher = matches[0]
+        self.assertEqual(matcher, "spawn_agent")
+        config = (codex / "config.toml").read_text()
+        self.assertIn('[hooks.state.%s]\ntrusted_hash = "%s"' %
+                      (json.dumps(f"{hooks}:pre_tool_use:{i}:{j}"), digest), config)
 
     def test_wheel_repoints_to_upstream_when_repo_has_no_skills_wheel(self):
         # The real repo dropped skills/wheel (cc6954a); a skills/* glob never saw
@@ -363,6 +385,14 @@ class InstallerTest(unittest.TestCase):
         first = self.run_install(clone, home, codex)
         self.assertEqual(first.returncode, 0, first.stdout)
         self.assertIn("fresh install", first.stdout)
+        self.assert_delegate_hook(clone, codex)
+
+        hooks = codex / "hooks.json"
+        data = json.loads(hooks.read_text())
+        data["hooks"]["PreToolUse"] = [
+            entry for entry in data["hooks"]["PreToolUse"] if entry.get("matcher") != "spawn_agent"
+        ]
+        hooks.write_text(json.dumps(data), encoding="utf-8")
 
         (origin / "NEW").write_text("v2", encoding="utf-8")
         subprocess.run([*git, "-C", str(origin), "add", "-A"], check=True)
@@ -372,6 +402,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stdout)
         self.assertTrue((clone / "NEW").exists(), "update.sh did not pull")
         self.assertIn("update mode", second.stdout)
+        self.assert_delegate_hook(clone, codex)
 
 
 if __name__ == "__main__":

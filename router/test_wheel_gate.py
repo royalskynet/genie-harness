@@ -158,12 +158,29 @@ def main():
         check("ds-claude installed still gates other new files", denied(res))
 
         # ── the search itself clears the gate ──
+        lookup_home = os.path.join(td, "lookup-home")
+        cli = os.path.join(lookup_home, "dev", "wheel", "skills", "wheel", "scripts", "wheel_registry.py")
+        os.makedirs(os.path.dirname(cli))
+        lookup_env = {"HOME": lookup_home, "GENIE_WHEEL_UPSTREAM": ""}
         state = os.path.join(td, "s_clear")
         arm(state)
-        res, _ = run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}), state)
+        open(cli, "w").close()
+        res, _ = run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
+                     state, lookup_env)
         check("registry lookup must not block", not denied(res))
         res, _ = run(call("Write", {"file_path": new_file}), state)
         check("after the lookup the gate is open", not denied(res))
+
+        os.unlink(cli)
+        state = os.path.join(td, "s_missing_lookup")
+        arm(state)
+        run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
+            state, lookup_env)
+        res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
+        check("a missing registry script must not clear the gate", denied(res))
+        reason = (res or {}).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+        check("without the CLI the deny message points to the wheel skill",
+              "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason)
 
         state = os.path.join(td, "s_skill")
         arm(state)

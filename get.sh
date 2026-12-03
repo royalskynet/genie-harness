@@ -204,7 +204,8 @@ codex_genie_complete() {
     any(script in h.get('command', '')
         for entry in d.get('hooks', {}).get(event, []) for h in entry.get('hooks', []))
     for event, script in [('UserPromptSubmit', 'genie_router.py'),
-                          ('PreToolUse', 'guard_dangerous.py'), ('PreToolUse', 'wheel_gate.py')])" 2>/dev/null
+                          ('PreToolUse', 'guard_dangerous.py'), ('PreToolUse', 'wheel_gate.py'),
+                          ('PreToolUse', 'delegate_gate.py')])" 2>/dev/null
 }
 do_codex_genie() {
   [ -d "$CODEX_DIR/.git" ] || { codex_genie_install; return; }

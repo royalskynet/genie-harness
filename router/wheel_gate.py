@@ -46,6 +46,8 @@ import shlex
 import sys
 import time
 
+from overlap import registry_cli
+
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 STALE_SECONDS = 6 * 3600
 MAX_DENIES = 2
@@ -59,24 +61,22 @@ DOC_SUFFIXES = (".md", ".txt", ".rst")
 # Only while ds-claude is installed, so other repos' task/ dirs stay gated.
 DS_CLAUDE_SKILL = "~/.claude/skills/ds-claude/SKILL.md"
 DS_CLAUDE_ORDER = re.compile(r"(?:^|/)task/verify\.sh$")
-RAN_WHEEL_CMD = re.compile(r"wheel_registry\.py|\.wheel/registry\.tsv")
 ADD_FILE = re.compile(r"^\*\*\* Add File: *(.+?) *$", re.M)
 # `cat > path <<EOF` / `tee path <<EOF`: a heredoc written to a file is a new
 # file by another name. A plain redirect without a heredoc is usually a log.
 HEREDOC = re.compile(r"<<-?\s*['\"]?\w")
 REDIRECT = re.compile(r"(?:(?<![0-9&>])>(?![>&])|\btee\s+(?:-a\s+)?)\s*['\"]?([^\s'\";|&<>]+)")
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*$|[^/]*[._]test\.[^/]*$)")
-LOOKUP_CMD = "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find \"<what you are building>\""
 REASON_FIRST = (
     "Genie wheel gate: first new file in this session and no prior-art search "
-    "has run yet. Run this now: " + LOOKUP_CMD + " (or /wheel Quick). Then retry "
+    "has run yet. {lookup} Then retry "
     "the same action. If wheel has nothing to add, say so in one line and retry -- "
     "this blocks once."
 )
 REASON = (
     "Genie wheel gate: this turn is about building, choosing, or installing, and "
-    "no prior-art search has run yet. Run this now: " + LOOKUP_CMD + " (or /wheel "
-    "Quick). Then retry the same action. If wheel has nothing to add, say so in one "
+    "no prior-art search has run yet. {lookup} "
+    "Then retry the same action. If wheel has nothing to add, say so in one "
     "line and retry -- the gate opens after the second block."
 )
 
@@ -153,10 +153,26 @@ def clear_gate(session_id):
         pass
 
 
-def ran_wheel(tool_name, tool_input):
+def lookup_instruction():
+    cli = registry_cli()
+    if cli is None:
+        return "Run the wheel skill (/wheel Quick)."
+    command = " ".join(shlex.quote(arg) for arg in cli)
+    return 'Run this now: ' + command + ' find "<what you are building>" (or /wheel Quick).'
+
+
+def ran_wheel(tool_name, tool_input, cwd=""):
     """True when this call *is* a prior-art search, not a claim of one."""
     if tool_name == "Bash":
-        return bool(RAN_WHEEL_CMD.search(str(tool_input.get("command") or "")))
+        command = str(tool_input.get("command") or "")
+        if "wheel_registry.py" in command:
+            try:
+                return any(os.path.basename(arg) == "wheel_registry.py"
+                           and os.path.isfile(os.path.join(cwd, os.path.expanduser(arg)))
+                           for arg in shlex.split(command))
+            except ValueError:
+                return False
+        return ".wheel/registry.tsv" in command
     if tool_name in ("Skill", "SlashCommand"):
         text = " ".join(str(v) for v in tool_input.values() if isinstance(v, str))
         return "wheel" in text.lower()
@@ -224,7 +240,7 @@ def install_command(command):
             continue
         exe, sub = tokens[0], tokens[1]
         if exe in ("npm", "pnpm", "yarn", "bun") and sub in ("install", "i", "add") \
-                and sub != "ci" and _args_after_options(tokens[2:], ("--save-dev", "--save-exact")):
+                and _args_after_options(tokens[2:]):
             return True
         if exe in ("pip", "pip3") and sub == "install" and _args_after_options(tokens[2:], ("-r", "--requirement")):
             return True
@@ -300,13 +316,14 @@ def hook(raw):
         tool_input = {}
     session_id = data.get("session_id")
 
-    if ran_wheel(tool_name, tool_input):
+    cwd = str(data.get("cwd") or "")
+    if ran_wheel(tool_name, tool_input, cwd):
         if fresh(seen_path(session_id)) or os.path.exists(gate_path(session_id)):
             glog("pass_after_lookup", session_id, tool_name)
         clear_gate(session_id)
         mark_seen(session_id)
         return ""
-    if not is_gated(tool_name, tool_input, str(data.get("cwd") or "")):
+    if not is_gated(tool_name, tool_input, cwd):
         return ""
 
     path = gate_path(session_id)
@@ -323,7 +340,7 @@ def hook(raw):
         if not fresh(seen_path(session_id)):
             return ""  # cannot remember the block -> do not block
         glog("deny", session_id, tool_name)
-        return deny(REASON_FIRST)
+        return deny(REASON_FIRST.format(lookup=lookup_instruction()))
     if time.time() - mtime > STALE_SECONDS:
         clear_gate(session_id)
         glog("not_gated", session_id, tool_name)
@@ -342,7 +359,7 @@ def hook(raw):
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
     glog("deny", session_id, tool_name)
-    return deny(REASON)
+    return deny(REASON.format(lookup=lookup_instruction()))
 
 
 def deny(reason):

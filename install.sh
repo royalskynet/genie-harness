@@ -137,11 +137,13 @@ path, cfg = os.path.join(codex, "hooks.json"), os.path.join(codex, "config.toml"
 PY = shlex.quote(sys.executable)
 def _cmd(script):
     return "%s %s" % (PY, shlex.quote(os.path.join(here, "router", script)))
+EDIT_MATCHER = "Bash|Write|Edit|apply_patch|MultiEdit"
 HOOKS = [
     ("UserPromptSubmit", None, "genie_router.py", 5),
-    ("PreToolUse", "Bash|Write|Edit|apply_patch|MultiEdit", "guard_dangerous.py", 5),
+    ("PreToolUse", EDIT_MATCHER, "guard_dangerous.py", 5),
     # wheel-first had no hook on Codex at all: only claude/hooks.json carried it
-    ("PreToolUse", "Bash|Write|apply_patch", "wheel_gate.py", 5),
+    ("PreToolUse", EDIT_MATCHER, "wheel_gate.py", 5),
+    ("PreToolUse", "spawn_agent", "delegate_gate.py", 5),
 ]
 data = {"hooks": {}}
 already_installed = False
@@ -161,11 +163,11 @@ for _lst in data.get("hooks", {}).values():
             _e["hooks"] = _keep
             changed = True
             print("  removed retired genie hook")
-# One registration entry per event, several hooks objects inside it (Codex
+# One registration entry per event and matcher, several hook objects inside it (Codex
 # hooks.json schema). Match entries/hooks by script filename, not by the last
 # token of the quoted command (which breaks when the checkout path has spaces).
-for _event in ("UserPromptSubmit", "PreToolUse"):
-    _ev_hooks = [h for h in HOOKS if h[0] == _event]
+for _event, _matcher in dict.fromkeys((h[0], h[1]) for h in HOOKS):
+    _ev_hooks = [h for h in HOOKS if h[:2] == (_event, _matcher)]
     _scripts = [h[2] for h in _ev_hooks]
     _lst = data.setdefault("hooks", {}).setdefault(_event, [])
     _idx = next((i for i, e in enumerate(_lst)
@@ -173,13 +175,13 @@ for _event in ("UserPromptSubmit", "PreToolUse"):
                         for hh in e.get("hooks", []))), None)
     if _idx is None:
         _entry = {"hooks": []}
-        if _ev_hooks[0][1]:
-            _entry["matcher"] = _ev_hooks[0][1]
+        if _matcher:
+            _entry["matcher"] = _matcher
         _lst.append(_entry)
         _idx = len(_lst) - 1
     else:
         already_installed = True
-    for _m, _s, _t in [(h[1], h[2], h[3]) for h in _ev_hooks]:
+    for _, _, _s, _t in _ev_hooks:
         _c = _cmd(_s)
         _hooks = _lst[_idx].setdefault("hooks", [])
         _hidx = next((i for i, hh in enumerate(_hooks) if _s in hh.get("command", "")), None)

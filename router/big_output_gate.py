@@ -15,6 +15,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import gate_log
+
 DEFAULT_LIMIT = 200
 
 WARNING = (
@@ -77,6 +79,7 @@ def _write_shadow(data, lines, limit):
 
 
 def main():
+    kind = None
     try:
         raw = sys.stdin.buffer.read().decode("utf-8", "replace") or "{}"
         data = json.loads(raw)
@@ -91,6 +94,7 @@ def main():
             return
         if _shadow_enabled():
             _write_shadow(data, lines, limit)
+            kind = "shadow"
             return
         out = {
             "hookSpecificOutput": {
@@ -101,8 +105,11 @@ def main():
             }
         }
         json.dump(out, sys.stdout, ensure_ascii=False)
+        kind = "warning"
     except Exception:
-        return  # fail open
+        kind = "fail_open"
+    finally:
+        gate_log.record("big_output", "not_gated", kind=kind)
 
 
 if __name__ == "__main__":

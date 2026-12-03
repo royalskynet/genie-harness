@@ -38,6 +38,44 @@ def test_failing_capable_command_passes(tmp_path):
     assert not denied(run(task("do it\nAcceptance:\n```bash\npython3 -m pytest router -q\n```"), tmp_path))
 
 
+def test_non_shell_fences_do_not_turn_prose_into_acceptance(tmp_path):
+    prompt = "Before:\n```python\nx = 1\n```\nRename x to y.\n```python\ny = 1\n```"
+    assert denied(run(task(prompt), tmp_path))
+    assert denied(run(task(prompt + "\n```bash\npython3 -m pytest", "unclosed"), tmp_path))
+    assert not denied(run(task(prompt + "\n```bash\npython3 -m pytest\n```"), tmp_path))
+
+
+def test_indented_fences_in_list_items(tmp_path):
+    prompt = "1. Work:\n    ```python\n    x = 1\n    ```\n    Rename x to y."
+    prompt += "\n    ```python\n    y = 1\n    ```\n2. Acceptance:"
+    assert denied(run(task(prompt), tmp_path))
+    command = prompt + "\n    ```bash\n    python3 -m pytest"
+    assert denied(run(task(command, "unclosed-indented"), tmp_path))
+    assert not denied(run(task(command + "\n    ```"), tmp_path))
+
+
+def test_agent_uses_only_the_subagent_prompt(tmp_path):
+    acceptance = "```bash\npython3 -m pytest\n```"
+    payload = {"tool_name": "Agent", "session_id": "agent",
+               "tool_input": {"prompt": "Rename x to y.", "description": acceptance}}
+    assert denied(run(payload, tmp_path))
+    payload["tool_input"]["prompt"] += "\n" + acceptance
+    assert not denied(run(payload, tmp_path))
+
+
+def test_codex_spawn_agent_uses_delivered_message_or_text_items(tmp_path):
+    acceptance = "```bash\npython3 -m pytest\n```"
+    payload = {"tool_name": "spawn_agent", "session_id": "codex",
+               "tool_input": {"message": "Rename x to y.", "agent_type": "worker"}}
+    assert denied(run(payload, tmp_path))
+    payload["tool_input"]["message"] += "\n" + acceptance
+    assert not denied(run(payload, tmp_path))
+    payload["tool_input"] = {"items": [{"type": "text", "text": "Rename x to y."}]}
+    assert denied(run(payload, tmp_path))
+    payload["tool_input"]["items"].append({"type": "text", "text": acceptance})
+    assert not denied(run(payload, tmp_path))
+
+
 def test_second_escape_valve_and_bad_json_open(tmp_path):
     assert denied(run(task("x", "v"), tmp_path))
     assert denied(run(task("x", "v"), tmp_path))

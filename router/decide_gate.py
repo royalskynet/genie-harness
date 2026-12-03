@@ -26,6 +26,8 @@ import json
 import os
 import re
 import sys
+
+import gate_log
 import time
 
 # The four kinds, as words that show up in questions about them. Erring towards
@@ -95,6 +97,8 @@ def log_deny(kind, questions):
 
 
 def main():
+    result = "not_gated"
+    kind = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         if not isinstance(data, dict) or data.get("tool_name") != "AskUserQuestion":
@@ -107,17 +111,16 @@ def main():
         takes = [t for k, t in verdicts if k == "take"]
         reason = lints[0] if lints else (" ".join(takes) if takes and len(takes) == len(questions) else None)
         if reason:
-            log_deny("lint" if lints else "take", questions)
-            try:
-                import gate_log
-                gate_log.record("decide", "deny", session_id=data.get("session_id"), tool=data.get("tool_name"))
-            except Exception:
-                pass
+            kind = "lint" if lints else "take"
+            log_deny(kind, questions)
             json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                               "permissionDecision": "deny",
                                               "permissionDecisionReason": SOURCE + reason}}, sys.stdout)
+            result = "deny"
     except Exception:
-        return  # fail open
+        kind = "fail_open"
+    finally:
+        gate_log.record("decide", result, kind=kind)
 
 
 if __name__ == "__main__":

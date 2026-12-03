@@ -17,6 +17,7 @@ import re
 import sys
 
 import defer
+import gate_log
 
 SUBJ = r"(?:模型|model|LLM|timeout|time\s*out|timed\s+out|逾時|超時|太慢)"
 BLAME = re.compile("|".join([
@@ -62,6 +63,7 @@ def last_text(path):
 
 
 def main():
+    outcome = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         if not isinstance(data, dict) or data.get("stop_hook_active"):
@@ -71,10 +73,15 @@ def main():
             text = last_text(data["transcript_path"])
         if blames(text):
             # Deferred to the next turn when a session id exists (defer.py); block otherwise.
-            if not defer.write(data.get("session_id"), "blame_gate", REASON):
+            if defer.write(data.get("session_id"), "blame_gate", REASON):
+                outcome = "deferred"
+            else:
                 json.dump({"decision": "block", "reason": REASON}, sys.stdout)
+                outcome = "deny"
     except Exception:
-        return  # fail open
+        outcome = "fail_open"
+    finally:
+        gate_log.record("blame", "deny" if outcome == "deny" else "not_gated", kind=outcome)
 
 
 if __name__ == "__main__":

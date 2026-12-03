@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genie Delegate Gate — PreToolUse hook on Task/Agent.
+"""Genie Delegate Gate — PreToolUse hook on Claude Task/Agent and Codex spawn_agent.
 
 A delegation prompt without a machine-checkable acceptance command makes the
 host trust a report. Require one fenced command block with at least one command
@@ -11,18 +11,19 @@ import os
 import re
 import sys
 
+import gate_log
+
 MAX_DENIES = 2
-FENCE = re.compile(r"```(?:bash|sh|shell|zsh|console)?\s*\n(.*?)```", re.S | re.I)
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
 NOOP = re.compile(r"^\s*(?:echo\b.*|true\s*(?:#.*)?|:\s*(?:#.*)?)$")
 TEMPLATE = """Genie delegate gate: the delegation prompt has no machine-checkable acceptance command. Add one fenced block whose exit code proves completion, then retry the same delegation. Shape:
 
-```text
 Context: <everything the agent needs, with absolute paths>
 Do: <the one change>
 Acceptance:
 ```bash
 python3 -m pytest path/to/test.py -q
-```
 ```
 The command must be able to fail; echo/true does not count."""
 
@@ -33,15 +34,21 @@ def state_path(session_id):
     return os.path.join(root, "delegate-" + sid)
 
 
-def strings(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for v in value.values():
-            yield from strings(v)
-    elif isinstance(value, list):
-        for v in value:
-            yield from strings(v)
+def prompts(tool, tool_input):
+    if not isinstance(tool_input, dict):
+        return
+    if tool != "spawn_agent":
+        yield tool_input.get("prompt")
+        return
+    message = tool_input.get("message")
+    if message is not None:
+        yield message
+        return
+    items = tool_input.get("items")
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and item.get("type") == "text":
+                yield item.get("text")
 
 
 def useful_command(block):
@@ -57,7 +64,26 @@ def useful_command(block):
 
 
 def has_acceptance(prompt):
-    return any(useful_command(block) for block in FENCE.findall(prompt or ""))
+    if not isinstance(prompt, str):
+        return False
+    opening = ""
+    language = ""
+    block = []
+    for line in prompt.splitlines():
+        match = FENCE.match(line)
+        if not opening:
+            if match:
+                opening, info = match.groups()
+                language = info.strip().lower()
+        elif (match and match[1][0] == opening[0]
+              and len(match[1]) >= len(opening) and not match[2].strip()):
+            if language in SHELL_LANGUAGES and useful_command("\n".join(block)):
+                return True
+            opening = ""
+            block.clear()
+        elif language in SHELL_LANGUAGES:
+            block.append(line)
+    return False
 
 
 def count(path):
@@ -73,46 +99,34 @@ def deny(reason):
 
 
 def hook(raw):
-    if os.environ.get("GENIE_DELEGATE_GATE") == "0":
-        return ""
+    result = "not_gated"
+    kind = session_id = tool = None
     try:
+        if os.environ.get("GENIE_DELEGATE_GATE") == "0":
+            return ""
         data = json.loads(raw or "{}")
         if not isinstance(data, dict):
             return ""
-        tool = data.get("tool_name") or ""
-        if tool not in ("Task", "Agent"):
+        if data.get("tool_name") not in ("Task", "Agent", "spawn_agent"):
             return ""
-        prompt = "\n".join(strings(data.get("tool_input") or {}))
+        tool = data["tool_name"]
         session_id = data.get("session_id")
-        if has_acceptance(prompt):
-            try:
-                import gate_log
-                gate_log.record("delegate", "not_gated", session_id=session_id, tool=tool)
-            except Exception:
-                pass
+        if any(has_acceptance(prompt) for prompt in prompts(tool, data.get("tool_input"))):
             return ""
         path = state_path(session_id)
         n = count(path) + 1
         if n > MAX_DENIES:
-            try:
-                import gate_log
-                gate_log.record("delegate", "opened_after_max", session_id=session_id, tool=tool)
-            except Exception:
-                pass
+            result = "opened_after_max"
             return ""
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            open(path, "w").write(str(n))
-        except Exception:
-            return ""
-        try:
-            import gate_log
-            gate_log.record("delegate", "deny", session_id=session_id, tool=tool)
-        except Exception:
-            pass
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write(str(n))
+        result = "deny"
         return deny(TEMPLATE)
     except Exception:
+        kind = "fail_open"
         return ""
+    finally:
+        gate_log.record("delegate", result, session_id=session_id, tool=tool, kind=kind)
 
 
 def main():

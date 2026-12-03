@@ -14,7 +14,7 @@ import sys
 import gate_log
 
 MAX_DENIES = 2
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
 NOOP = re.compile(r"^\s*(?:echo\b.*|true\s*(?:#.*)?|:\s*(?:#.*)?)$")
 TEMPLATE = """Genie delegate gate: the delegation prompt has no machine-checkable acceptance command. Add one fenced block whose exit code proves completion, then retry the same delegation. Shape:

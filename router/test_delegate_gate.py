@@ -45,6 +45,15 @@ def test_non_shell_fences_do_not_turn_prose_into_acceptance(tmp_path):
     assert not denied(run(task(prompt + "\n```bash\npython3 -m pytest\n```"), tmp_path))
 
 
+def test_indented_fences_in_list_items(tmp_path):
+    prompt = "1. Work:\n    ```python\n    x = 1\n    ```\n    Rename x to y."
+    prompt += "\n    ```python\n    y = 1\n    ```\n2. Acceptance:"
+    assert denied(run(task(prompt), tmp_path))
+    command = prompt + "\n    ```bash\n    python3 -m pytest"
+    assert denied(run(task(command, "unclosed-indented"), tmp_path))
+    assert not denied(run(task(command + "\n    ```"), tmp_path))
+
+
 def test_agent_uses_only_the_subagent_prompt(tmp_path):
     acceptance = "```bash\npython3 -m pytest\n```"
     payload = {"tool_name": "Agent", "session_id": "agent",

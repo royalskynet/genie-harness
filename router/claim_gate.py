@@ -80,7 +80,9 @@ def list_item_count(lines):
         line = line[indent:]
         marker = FENCE.match(line)
         if marker:
-            fence = marker.group(1)
+            run, info = marker.groups()
+            if run[0] != "`" or "`" not in info:
+                fence = run
     return count
 
 

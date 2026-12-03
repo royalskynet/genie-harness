@@ -183,6 +183,10 @@ class ClaimGateTests(unittest.TestCase):
         self.assertEqual(self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="3"), "")
         self.assertIn("3 list items", self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="1"))
 
+    def test_list_limit_counts_nested_items_after_inline_code(self):
+        reply = "- ```inline example```\n  - Nested step\n- Final step"
+        self.assertIn("3 list items", self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="2"))
+
 
 if __name__ == "__main__":
     unittest.main()

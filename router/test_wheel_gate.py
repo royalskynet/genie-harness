@@ -171,6 +171,14 @@ def main():
         res, _ = run(call("Write", {"file_path": new_file}), state)
         check("after the lookup the gate is open", not denied(res))
 
+        for i, path in enumerate(("$HOME/dev/wheel/skills/wheel/scripts/wheel_registry.py",
+                                  '"${HOME}/dev/wheel/skills/wheel/scripts/wheel_registry.py"')):
+            state = os.path.join(td, "s_expanded_lookup_%d" % i)
+            arm(state)
+            run(call("Bash", {"command": "python3 " + path + " find x"}), state, lookup_env)
+            res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
+            check("lookup via " + path + " clears the gate", not denied(res))
+
         os.unlink(cli)
         state = os.path.join(td, "s_missing_lookup")
         arm(state)

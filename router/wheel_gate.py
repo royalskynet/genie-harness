@@ -168,7 +168,7 @@ def ran_wheel(tool_name, tool_input, cwd=""):
         if "wheel_registry.py" in command:
             try:
                 return any(os.path.basename(arg) == "wheel_registry.py"
-                           and os.path.isfile(os.path.join(cwd, os.path.expanduser(arg)))
+                           and os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg))))
                            for arg in shlex.split(command))
             except ValueError:
                 return False

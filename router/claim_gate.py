@@ -5,16 +5,18 @@ import os
 import re
 import sys
 
-from claim_check import check_path, check_sha, extract
+from claim_check import URL_RE, check_path, check_sha, extract
 from done_gate import _lines, _text
 
-HTTP_URL = re.compile(r"""https?://[^\s<>()\[\]`"'“”‘’，。！？；]+""", re.I)
+GH_COMMIT = re.compile(r"https?://github\.com/[^/?#]+/[^/?#]+/commit/([0-9a-f]{7,40})(?=[?#]|$)",
+                       re.I)
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+\S")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def urls(text):
-    # ponytail: simple links only; no URL canonicalization or network requests.
-    return dict.fromkeys(m.group().rstrip(".,;:!?") for m in HTTP_URL.finditer(text))
+    return dict.fromkeys(m.group().rstrip(".,;:!?") for m in URL_RE.finditer(text)
+                         if m.group().lower().startswith(("http://", "https://")))
 
 
 def turn_evidence(path):
@@ -39,11 +41,15 @@ def claim_feedback(data, reply):
     shas, paths = extract(reply)
     evidence_shas, _ = extract(evidence)
     evidence_urls = urls(evidence)
+    known_shas = set(evidence_shas)
+    known_shas.update(m.group(1).lower() for url in evidence_urls if (m := GH_COMMIT.match(url)))
+    full_shas = [sha for sha in known_shas if len(sha) == 40]
     repo = data["cwd"]
     if not os.path.isdir(repo):
         return None
     missing = [url for url in urls(reply) if url not in evidence_urls]
-    missing.extend(sha for sha in shas if sha not in evidence_shas
+    missing.extend(sha for sha in shas if sha not in known_shas
+                   and sum(full.startswith(sha) for full in full_shas) != 1
                    and not check_sha(repo, sha, strict=True))
     missing.extend(path for path in paths if not check_path(repo, path))
     if missing:
@@ -53,13 +59,28 @@ def claim_feedback(data, reply):
     return None
 
 
+def list_item_count(lines):
+    fence = ""
+    count = 0
+    for line in lines:
+        marker = FENCE.match(line)
+        if marker:
+            run, rest = marker.groups()
+            if not fence:
+                fence = run
+            elif run[0] == fence[0] and len(run) >= len(fence) and not rest.strip():
+                fence = ""
+        elif not fence and LIST_ITEM.match(line):
+            count += 1
+    return count
+
+
 def length_feedback(reply):
     lines = reply.splitlines()
     limits = [
         ("characters", len(reply), "GENIE_REPLY_MAX_CHARS"),
         ("lines", len(lines), "GENIE_REPLY_MAX_LINES"),
-        ("list items", sum(bool(LIST_ITEM.match(line)) for line in lines),
-         "GENIE_REPLY_MAX_LIST_ITEMS"),
+        ("list items", list_item_count(lines), "GENIE_REPLY_MAX_LIST_ITEMS"),
     ]
     over = []
     for unit, count, key in limits:

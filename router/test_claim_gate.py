@@ -82,6 +82,38 @@ class ClaimGateTests(unittest.TestCase):
         self.transcript.write_text(json.dumps(user(f"Check {BAD}.")), encoding="utf-8")
         self.assertEqual(self.run_hook(BAD, GENIE_CLAIM_GATE="1"), "")
 
+    def test_url_keeps_parentheses_but_not_surrounding_punctuation(self):
+        root = "https://en.wikipedia.org/wiki/Python_"
+        cited = root + "(programming_language)"
+        other = root + "(mythology)"
+        self.transcript.write_text(json.dumps(user(f"Check {cited}.")), encoding="utf-8")
+        self.assertEqual(self.run_hook(f"參考：{cited}、其他說明。", GENIE_CLAIM_GATE="1"), "")
+        self.assertEqual(self.run_hook(f"見[來源]({cited})。", GENIE_CLAIM_GATE="1"), "")
+        self.assertIn(other, self.run_hook(f"見[來源]({other})。", GENIE_CLAIM_GATE="1"))
+
+    def test_url_does_not_hide_an_adjacent_path(self):
+        reply = f"見[來源]({GOOD})，`dir/missing.py` 已更新。"
+        self.assertIn("dir/missing.py", self.run_hook(reply, GENIE_CLAIM_GATE="1"))
+
+    def test_remote_abbreviation_requires_matching_evidence(self):
+        short = "beef1234"
+        full = short + "c1d2e3f4a5b6c7d8e9f0123456789012"
+        commit_url = "https://github.com/org/demo/commit/" + full
+        reply = f"Fixed by commit {short}."
+        for output in (full, commit_url + "?tab=diff"):
+            with self.subTest(output=output):
+                self.transcript.write_text("\n".join(map(json.dumps, [
+                    user("Find the remote fix"), result(output),
+                ])), encoding="utf-8")
+                self.assertEqual(self.run_hook(reply, GENIE_CLAIM_GATE="1"), "")
+        for output in (full + " " + full[:-1] + "3",
+                       "https://github.com/org/demo/tree/" + full):
+            with self.subTest(output=output):
+                self.transcript.write_text("\n".join(map(json.dumps, [
+                    user("Find the remote fix"), result(output),
+                ])), encoding="utf-8")
+                self.assertIn(short, self.run_hook(reply, GENIE_CLAIM_GATE="1"))
+
     def test_length_limits_are_optional_and_independent(self):
         reply = "- 中文\n2. ok"
         self.assertEqual(self.run_hook(reply, GENIE_REPLY_MAX_CHARS=str(len(reply)),
@@ -102,6 +134,14 @@ class ClaimGateTests(unittest.TestCase):
         self.assertEqual(self.run_hook(BAD, GENIE_CLAIM_GATE="1"), "")
         self.assertIn("characters", self.run_hook(BAD, GENIE_CLAIM_GATE="1",
                                                   GENIE_REPLY_MAX_CHARS="1"))
+
+    def test_list_limit_does_not_count_bullets_inside_code_fences(self):
+        for fence in ("```", "~~~"):
+            with self.subTest(fence=fence):
+                reply = f"{fence}diff\n- old\n+ new\n{fence}\n- real item"
+                self.assertEqual(self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="1"), "")
+                self.assertIn("2 list items", self.run_hook(reply + "\n- another item",
+                                                           GENIE_REPLY_MAX_LIST_ITEMS="1"))
 
 
 if __name__ == "__main__":

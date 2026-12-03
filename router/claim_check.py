@@ -30,8 +30,23 @@ URL_CHAR = r"""(?:[^\s<>()\[\]`"'“”‘’，。、！？；]|'(?!/>)(?=[\w/%
 URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
                     % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
-PATH_TOKEN_RE = re.compile(r"`(?P<literal>[\w.~+ -]*/[\w./+ -]*)`|[\w.~+-]*/[\w./+-]*")
+BARE_PATH_RE = re.compile(r"[\w.~+-]*/[\w./+-]*")
+PATH_LITERAL_RE = re.compile(r"[\w.~+ -]*/[\w./+ -]*")
+PATH_TOKEN_RE = re.compile(
+    r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|(?P<path>%s)"
+    % BARE_PATH_RE.pattern)
 SLASH_COMMAND_RE = re.compile(r"/[\w-]+")
+
+
+def path_tokens(text):
+    for m in PATH_TOKEN_RE.finditer(text):
+        code = m.group("code")
+        if code is None:
+            yield m.group("path")
+        elif PATH_LITERAL_RE.fullmatch(code):
+            yield code
+        else:
+            yield from BARE_PATH_RE.findall(code)
 
 
 def extract(text):
@@ -49,8 +64,7 @@ def extract(text):
             seen_sha.add(tok)
             shas.append(tok)
     paths, seen_path = [], set()
-    for m in PATH_TOKEN_RE.finditer(body):
-        tok = m.group("literal") if m.group("literal") is not None else m.group(0)
+    for tok in path_tokens(body):
         if "://" in tok or tok.startswith(("www.", "ftp.")):
             continue  # URL, not a path claim
         # A trailing period is almost always the sentence's full stop, not

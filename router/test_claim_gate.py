@@ -113,6 +113,13 @@ class ClaimGateTests(unittest.TestCase):
         missing = "dir/My Project/missing file.py"
         self.assertIn(missing, self.run_hook(f"Wrote `{missing}`.", GENIE_CLAIM_GATE="1"))
 
+    def test_path_between_inline_code_spans_does_not_include_prose(self):
+        reply = "Run `ls` then check dir/file.py before `pwd`."
+        self.assertEqual(self.run_hook(reply, GENIE_CLAIM_GATE="1"), "")
+        expected = "could not be verified: dir/missing.py."
+        self.assertIn(expected, self.run_hook(reply.replace("file.py", "missing.py"),
+                                              GENIE_CLAIM_GATE="1"))
+
     def test_url_keeps_bracketed_query_keys_and_ipv6_hosts(self):
         for cited, other in (
             ("https://example.com/search?a[0]=1", "https://example.com/search?a[0]=2"),

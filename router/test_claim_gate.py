@@ -100,6 +100,16 @@ class ClaimGateTests(unittest.TestCase):
         path = str(self.repo / "missing")
         self.assertIn(path, self.run_hook(f"Wrote {path}.", GENIE_CLAIM_GATE="1"))
 
+    def test_backticked_paths_keep_spaces(self):
+        folder = self.repo / "dir/My Project"
+        folder.mkdir()
+        (folder / "main file.py").touch()
+        for path in ("dir/My Project/main file.py", str(folder / "main file.py")):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_hook(f"Updated `{path}`.", GENIE_CLAIM_GATE="1"), "")
+        missing = "dir/My Project/missing file.py"
+        self.assertIn(missing, self.run_hook(f"Wrote `{missing}`.", GENIE_CLAIM_GATE="1"))
+
     def test_url_keeps_bracketed_query_keys_and_ipv6_hosts(self):
         for cited, other in (
             ("https://example.com/search?a[0]=1", "https://example.com/search?a[0]=2"),

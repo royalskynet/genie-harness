@@ -30,7 +30,7 @@ URL_CHAR = r"""[^\s<>()\[\]`"'“”‘’，。、！？；]"""
 URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
                     % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
-PATH_TOKEN_RE = re.compile(r"[\w.~+-]*[/][\w./+-]*")
+PATH_TOKEN_RE = re.compile(r"`(?P<literal>[\w.~+ -]*/[\w./+ -]*)`|[\w.~+-]*/[\w./+-]*")
 SLASH_COMMAND_RE = re.compile(r"/[\w-]+")
 
 
@@ -50,7 +50,7 @@ def extract(text):
             shas.append(tok)
     paths, seen_path = [], set()
     for m in PATH_TOKEN_RE.finditer(body):
-        tok = m.group(0).strip("`'\"()[]{}<>,;:")
+        tok = m.group("literal") if m.group("literal") is not None else m.group(0)
         if "://" in tok or tok.startswith(("www.", "ftp.")):
             continue  # URL, not a path claim
         # A trailing period is almost always the sentence's full stop, not

@@ -81,6 +81,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/tone_gate.py\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/router/claim_gate.py\"",
+            "timeout": 5
           }
         ]
       }

@@ -16,8 +16,8 @@ Exit: 0 = every extracted claim verifies (or there is nothing to check),
 1 = at least one claim could not be verified, 2 = bad usage.
 Never calls a model; never blocks -- it prints a verdict list.
 
-ponytail: URLs are not checked -- matching them against the turn's tool
-output needs the transcript, which is claim_gate's job once adopted.
+The standalone checker skips URLs; claim_gate matches them against the turn's
+transcript.
 """
 import os
 import re
@@ -63,13 +63,16 @@ def extract(text):
     return shas, paths
 
 
-def check_sha(repo, sha):
+def check_sha(repo, sha, *, strict=False):
     try:
         p = subprocess.run(
             ["git", "-C", repo, "cat-file", "-e", "%s^{commit}" % sha],
-            capture_output=True, timeout=10)
+            capture_output=True, timeout=1 if strict else 10,
+            env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
         return p.returncode == 0
     except Exception:
+        if strict:
+            raise
         return False
 
 

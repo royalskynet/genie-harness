@@ -103,7 +103,7 @@ def open_gate(session_id):
         glog("armed", session_id=session_id)
     except Exception as _error:
         _diagnostic('wheel_gate', 'open_gate', _error)
-        pass
+        glog("not_gated", session_id=session_id)
 
 
 def seen_path(session_id):
@@ -302,13 +302,16 @@ def deny_count(path):
 def hook(raw):
     """-> the JSON to print, or "" to stay out of the way."""
     if os.environ.get("GENIE_WHEEL_GATE") == "0":
+        glog("not_gated")
         return ""
     try:
         data = json.loads(raw or "{}")
     except Exception as _error:
         _diagnostic('wheel_gate', 'hook', _error)
+        glog("not_gated")
         return ""
     if not isinstance(data, dict):
+        glog("not_gated")
         return ""
     tool_name = data.get("tool_name") or ""
     tool_input = data.get("tool_input") or {}
@@ -318,12 +321,12 @@ def hook(raw):
 
     cwd = str(data.get("cwd") or "")
     if ran_wheel(tool_name, tool_input, cwd):
-        if fresh(seen_path(session_id)) or os.path.exists(gate_path(session_id)):
-            glog("pass_after_lookup", session_id, tool_name)
+        glog("pass_after_lookup", session_id, tool_name)
         clear_gate(session_id)
         mark_seen(session_id)
         return ""
     if not is_gated(tool_name, tool_input, cwd):
+        glog("not_gated", session_id, tool_name)
         return ""
 
     path = gate_path(session_id)
@@ -338,9 +341,11 @@ def hook(raw):
             return ""
         mark_seen(session_id)
         if not fresh(seen_path(session_id)):
+            glog("not_gated", session_id, tool_name)
             return ""  # cannot remember the block -> do not block
+        out = deny(REASON_FIRST.format(lookup=lookup_instruction()))
         glog("deny", session_id, tool_name)
-        return deny(REASON_FIRST.format(lookup=lookup_instruction()))
+        return out
     if time.time() - mtime > STALE_SECONDS:
         clear_gate(session_id)
         glog("not_gated", session_id, tool_name)
@@ -356,10 +361,12 @@ def hook(raw):
             f.write(str(n))
     except Exception as _error:
         _diagnostic('wheel_gate', 'hook', _error)
+        glog("not_gated", session_id, tool_name)
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
+    out = deny(REASON.format(lookup=lookup_instruction()))
     glog("deny", session_id, tool_name)
-    return deny(REASON.format(lookup=lookup_instruction()))
+    return out
 
 
 def deny(reason):
@@ -375,6 +382,7 @@ def main():
         out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception as _error:
         _diagnostic('wheel_gate', 'main', _error)
+        glog("not_gated")
         out = ""  # fail open
     if out:
         sys.stdout.write(out)

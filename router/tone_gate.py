@@ -18,6 +18,7 @@ import re
 import sys
 
 import defer
+import gate_log
 import prefs
 
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
@@ -74,6 +75,7 @@ def note(hits):
 
 
 def main():
+    kind = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         if not isinstance(data, dict) or data.get("stop_hook_active"):
@@ -85,10 +87,12 @@ def main():
             import blame_gate
             text = blame_gate.last_text(data["transcript_path"])
         hits = scan(text)
-        if hits:
-            defer.write(data.get("session_id"), "tone_gate", note(hits))
+        if hits and defer.write(data.get("session_id"), "tone_gate", note(hits)):
+            kind = "deferred"
     except Exception:
-        return  # fail open
+        kind = "fail_open"
+    finally:
+        gate_log.record("tone", "not_gated", kind=kind)
 
 
 if __name__ == "__main__":

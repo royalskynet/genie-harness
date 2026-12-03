@@ -1,6 +1,6 @@
 ---
 name: delegated-worker
-description: Use PROACTIVELY for self-contained implementation, batch edits, test repair, or codebase exploration when the work order includes full context and a machine-checkable acceptance command.
+description: Use PROACTIVELY for batch file edits, file moves, format conversions, and creating files from templates when the work order includes full context and a machine-checkable acceptance command.
 tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 

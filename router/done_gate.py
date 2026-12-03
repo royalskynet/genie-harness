@@ -14,6 +14,7 @@ import re
 import sys
 
 import defer
+import gate_log
 
 # Prose and plain data files: nothing to execute, so an edit needs no run.
 NOCODE_EXT = (".md", ".txt", ".json", ".jsonl", ".yml", ".yaml", ".csv")
@@ -178,23 +179,27 @@ def needs_run(path):
 def emit(data, reason):
     """Hand the note to the next turn (defer.py); block only when that is impossible."""
     if defer.write(data.get("session_id"), "done_gate", reason):
-        return
+        return "deferred"
     json.dump({"decision": "block", "reason": reason}, sys.stdout)
+    return "deny"
 
 
 def main():
+    outcome = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         if data.get("stop_hook_active") or not data.get("transcript_path"):
             return
         if needs_run(data["transcript_path"]):
-            emit(data, REASON)
+            outcome = emit(data, REASON)
             return
         ids = invented_ids(data["transcript_path"], data.get("last_assistant_message"))
         if ids:
-            emit(data, ID_REASON % ", ".join(ids[:5]))
+            outcome = emit(data, ID_REASON % ", ".join(ids[:5]))
     except Exception:
-        return  # fail open
+        outcome = "fail_open"
+    finally:
+        gate_log.record("done", "deny" if outcome == "deny" else "not_gated", kind=outcome)
 
 
 if __name__ == "__main__":

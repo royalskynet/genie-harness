@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 
+import gate_log
 
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 EXCLUDED_COMMANDS = frozenset(("grep", "rg", "test", "[", "diff", "cmp"))
@@ -161,13 +162,7 @@ def _cleanup_old_files(state_dir):
         pass
 
 
-def main():
-    try:
-        raw = sys.stdin.buffer.read().decode("utf-8", "replace") or "{}"
-        data = json.loads(raw)
-    except Exception:
-        return  # fail open
-
+def track(data):
     tool_name = data.get("tool_name")
     if tool_name != "Bash" and tool_name not in EDIT_TOOLS:
         return
@@ -188,43 +183,50 @@ def main():
 
     state_dir = os.environ.get("GENIE_STATE_DIR", DEFAULT_STATE_DIR)
 
-    try:
-        _cleanup_old_files(state_dir)
-        state = _load_state(state_dir, session_id)
-        fp = _extract_fingerprint(command)
-        if not fp:
+    _cleanup_old_files(state_dir)
+    state = _load_state(state_dir, session_id)
+    fp = _extract_fingerprint(command)
+    if not fp:
+        return
+
+    counts = state.setdefault("counts", {})
+    warned = state.setdefault("warned", {})
+
+    if hook_event == "PostToolUseFailure":
+        if _is_excluded_failure(command, error or ""):
             return
-
-        counts = state.setdefault("counts", {})
-        warned = state.setdefault("warned", {})
-
-        if hook_event == "PostToolUseFailure":
-            if _is_excluded_failure(command, error or ""):
-                return
-            counts[fp] = counts.get(fp, 0) + 1
-            if counts[fp] >= 2 and not warned.get(fp):
-                warned[fp] = True
-                _save_state(state_dir, session_id, state)
-                text = WARNING_MESSAGE.format(fp=fp)
-                trip = _wheel_trip(state_dir, session_id, fp)
-                if trip:
-                    text += "\n" + trip
-                out = {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PostToolUseFailure",
-                        "additionalContext": text,
-                    }
-                }
-                json.dump(out, sys.stdout, ensure_ascii=False)
-                return
+        counts[fp] = counts.get(fp, 0) + 1
+        if counts[fp] >= 2 and not warned.get(fp):
+            warned[fp] = True
             _save_state(state_dir, session_id, state)
-        elif hook_event == "PostToolUse":
-            if fp in counts:
-                counts[fp] = 0
-                warned.pop(fp, None)
-                _save_state(state_dir, session_id, state)
+            text = WARNING_MESSAGE.format(fp=fp)
+            trip = _wheel_trip(state_dir, session_id, fp)
+            if trip:
+                text += "\n" + trip
+            out = {
+                "hookSpecificOutput": {
+                    "hookEventName": "PostToolUseFailure",
+                    "additionalContext": text,
+                }
+            }
+            json.dump(out, sys.stdout, ensure_ascii=False)
+            return "warning"
+        _save_state(state_dir, session_id, state)
+    elif hook_event == "PostToolUse" and fp in counts:
+        counts[fp] = 0
+        warned.pop(fp, None)
+        _save_state(state_dir, session_id, state)
+
+
+def main():
+    kind = None
+    try:
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace") or "{}"
+        kind = track(json.loads(raw))
     except Exception:
-        return  # fail open
+        kind = "fail_open"
+    finally:
+        gate_log.record("fail_streak", "not_gated", kind=kind)
 
 
 if __name__ == "__main__":

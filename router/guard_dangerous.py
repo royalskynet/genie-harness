@@ -65,6 +65,8 @@ import os
 import re
 import sys
 
+import gate_log
+
 # --- command-level deny rules ---------------------------------------------
 # Regexes are applied to the command with quoted string literals blanked out, so
 # prose that merely mentions a scary word ("echo 'how do I wipe the disk?'")
@@ -725,12 +727,16 @@ def _log_bypass(what):
 
 
 def main():
-    if os.environ.get("GENIE_ALLOW_DANGEROUS") == "1":
-        _log_bypass("GENIE_ALLOW_DANGEROUS=1 bypass active")
-        return
-    if _handed_off():
-        return
+    result = "not_gated"
+    kind = None
     try:
+        if os.environ.get("GENIE_ALLOW_DANGEROUS") == "1":
+            _log_bypass("GENIE_ALLOW_DANGEROUS=1 bypass active")
+            kind = "bypass"
+            return
+        if _handed_off():
+            kind = "handed_off"
+            return
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         tool_input = data.get("tool_input")
         if not isinstance(tool_input, dict):
@@ -763,6 +769,7 @@ def main():
             for _, name, _r in hits:
                 if name in allowed:
                     _log_bypass("GENIE_GUARD_ALLOW bypass: rule %s" % name)
+                    kind = "bypass"
             hits = [h for h in hits if h[1] not in allowed]
         if not hits:
             return
@@ -774,14 +781,19 @@ def main():
                 "permissionDecision": "deny",
                 "permissionDecisionReason": reason,
             }})
+            result = "deny"
+            kind = None
         else:
             _out({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "additionalContext": reason,
             }})
+            kind = "warning"
     except Exception as _error:
+        kind = "fail_open"
         _diagnostic('guard_dangerous', 'main', _error)
-        return  # fail open
+    finally:
+        gate_log.record("guard_dangerous", result, kind=kind)
 
 
 if __name__ == "__main__":

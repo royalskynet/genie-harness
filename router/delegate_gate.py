@@ -11,6 +11,8 @@ import os
 import re
 import sys
 
+import gate_log
+
 MAX_DENIES = 2
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
@@ -97,45 +99,34 @@ def deny(reason):
 
 
 def hook(raw):
-    if os.environ.get("GENIE_DELEGATE_GATE") == "0":
-        return ""
+    result = "not_gated"
+    kind = session_id = tool = None
     try:
+        if os.environ.get("GENIE_DELEGATE_GATE") == "0":
+            return ""
         data = json.loads(raw or "{}")
         if not isinstance(data, dict):
             return ""
-        tool = data.get("tool_name") or ""
-        if tool not in ("Task", "Agent", "spawn_agent"):
+        if data.get("tool_name") not in ("Task", "Agent", "spawn_agent"):
             return ""
+        tool = data["tool_name"]
         session_id = data.get("session_id")
         if any(has_acceptance(prompt) for prompt in prompts(tool, data.get("tool_input"))):
-            try:
-                import gate_log
-                gate_log.record("delegate", "not_gated", session_id=session_id, tool=tool)
-            except Exception:
-                pass
             return ""
         path = state_path(session_id)
         n = count(path) + 1
         if n > MAX_DENIES:
-            try:
-                import gate_log
-                gate_log.record("delegate", "opened_after_max", session_id=session_id, tool=tool)
-            except Exception:
-                pass
+            result = "opened_after_max"
             return ""
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            open(path, "w").write(str(n))
-        except Exception:
-            return ""
-        try:
-            import gate_log
-            gate_log.record("delegate", "deny", session_id=session_id, tool=tool)
-        except Exception:
-            pass
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write(str(n))
+        result = "deny"
         return deny(TEMPLATE)
     except Exception:
+        kind = "fail_open"
         return ""
+    finally:
+        gate_log.record("delegate", result, session_id=session_id, tool=tool, kind=kind)
 
 
 def main():

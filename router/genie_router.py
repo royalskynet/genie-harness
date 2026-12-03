@@ -48,6 +48,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 import defer
+import gate_log
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # install.sh puts the model in the checkout; the Claude Code plugin puts it in
@@ -438,6 +439,16 @@ WHEEL_REF = {"codex": "$wheel", "claude": "the wheel skill (/wheel)"}
 OPTIONS = ("1 to 3 options, real contenders only (simplest -> balanced -> freest); "
            "if one clearly wins, give just that one and say in one line why the others "
            "lost. Never pad to 3")
+ASK_CONSTRAINT = (
+    "Never answer only that you cannot. Ask ONE question that first pins down the limiting "
+    "constraint. If the goal is clear across plausible readings, ask what must not be touched, "
+    "whether spending is allowed, or who will see the result, instead of asking for the goal again. "
+    "If the goal is still unclear, offer at most 3 concrete readings of what you can do here "
+    "(e.g. a free app or a script), phrased like 'Do you mean A or B? I can ...'. "
+    "Say in one plain sentence any part you physically cannot do (e.g. hold a camera)."
+)
+ASSUMPTIONS = ("After acting, end with a short ASSUMPTIONS list on the last line: "
+               "'I worked under these assumptions: …'.")
 
 # intent -> what to do this turn. `{wheel}` etc. become host skill references.
 # Wheel-first is the point: once the user's goal is known, find what already
@@ -480,13 +491,7 @@ DO = {
                      "a plan they approved), do it, then say what it did and whether it can "
                      "be undone. Stop for a yes only on such an action the message does not "
                      "already order.",
-    "ambiguous_request": "their goal is not clear yet. Never answer only that you cannot. "
-                         "Ask ONE question that first pins down the limiting constraint (time, "
-                         "budget, machine, privacy, or exact output), then offers at most 3 concrete readings of what "
-                         "you CAN do toward it here (tools on this machine, a free app, a "
-                         "script), phrased like 'Do you mean A or B? I can ...'. Say in one "
-                         "plain sentence any part you physically cannot do (e.g. hold a "
-                         "camera). Once the goal is clear, run {wheel} before proposing how.",
+    "ambiguous_request": ASK_CONSTRAINT + " Once the goal is clear, run {wheel} before proposing how.",
     "continue": "they are answering your last message (a yes or a pick). Carry on with that "
                 "plan; do not ask again.",
     "update_genie": "they want Genie (精靈) itself updated to the latest version. Run this "
@@ -525,13 +530,7 @@ DO_NO_WHEEL = {
                    "and read the exact error first (research is off, so no wider search). Fix the cause, not "
                    "the symptom, then rerun and paste the real output. Two failed fixes -> "
                    "stop and report that instead of trying a third variant.",
-    "ambiguous_request": "their goal is not clear yet. Never answer only that you cannot. "
-                         "Ask ONE question that first pins down the limiting constraint (time, "
-                         "budget, machine, privacy, or exact output), then offers at most 3 concrete readings of what "
-                         "you CAN do toward it here (tools on this machine, a free app, a "
-                         "script), phrased like 'Do you mean A or B? I can ...'. Say in one "
-                         "plain sentence any part you physically cannot do (e.g. hold a "
-                         "camera).",
+    "ambiguous_request": ASK_CONSTRAINT,
     "degraded": "the intent router could not classify this message (model unavailable). "
                 "Judge it yourself; if it is irreversible, confirm first.",
 }
@@ -564,65 +563,49 @@ def wheel_ref(res, host):
     return WHEEL_REF.get(host, WHEEL_REF["codex"])
 
 
-# conf=low on a wheel intent is a guess, so it gets a hint instead of an order
-# and never arms the gate. It exists because the guess is nearly all of them:
-# in 300 logged turns build_request was conf=high 0 times and conf=low 2 times,
-# which left the whole wheel-first rule unsaid on the turns that needed it.
-WHEEL_HINT = ("WHEEL (low confidence, not an order): this may be a build-or-choose turn. "
-              "If it is, run %s before you design or decide. If it is not, ignore this line.")
+LOW_WHEEL_DO = "DO: Run %s (Quick) before designing, installing, or choosing."
 
 LOW_BUILD_WORDS = re.compile(
     r"\b(?:build|create|make|write|implement|install|choose|pick|select)\b"
-    r"|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|哪個好", re.I)
+    r"|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|選哪一?個|哪個好", re.I)
 
 
-def clarify_state_path(session_id):
-    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or "")) or "unknown"
-    root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
-    return os.path.join(root, "ambiguous-" + sid)
-
-
-def mark_ambiguous(session_id):
-    try:
-        path = clarify_state_path(session_id)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as fh:
-            fh.write(str(int(time.time())))
-    except Exception:
-        pass
-
-
-def fresh_ambiguous(session_id):
-    try:
-        return time.time() - os.stat(clarify_state_path(session_id)).st_mtime <= 3600
-    except Exception:
+def advance_clarification(session_id, intent):
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))
+    if not sid:
         return False
-
-
-def clear_ambiguous(session_id):
+    root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
+    path = os.path.join(root, "previous-ambiguous-" + sid)
     try:
-        os.unlink(clarify_state_path(session_id))
+        if intent == "ambiguous_request":
+            os.makedirs(root, exist_ok=True)
+            with open(path, "a"):
+                pass
+        else:
+            os.unlink(path)
+            return True
     except Exception:
         pass
+    return False
 
 
-def log_spec_gap(text, session_id):
-    """C3: mechanical shadow telemetry for common missing spec dimensions.
-    It records only which dimension names were absent, never the prompt."""
-    try:
-        dimensions = {
-            "time": r"\b(?:today|tomorrow|deadline|by\s+\w+|within|minutes?|hours?|days?)\b|今天|明天|期限|截止|小時|天內",
-            "budget": r"\$|cost|budget|free|paid|subscription|預算|免費|付費|花錢",
-            "machine": r"mac|windows|linux|iphone|android|browser|本機|電腦|手機|瀏覽器",
-            "output": r"report|table|file|app|script|video|image|slides|報告|表格|檔案|腳本|影片|圖片",
-        }
-        missing = [name for name, pat in dimensions.items()
-                   if not re.search(pat, text or "", re.I)]
-        if missing:
-            import gate_log
-            gate_log.record("clarify", "spec_gap", session_id=session_id, kind=",".join(missing))
-    except Exception:
-        pass
+# ponytail: surface cues only; inspect the shadow hits before widening the vocabulary.
+SPEC_TARGET = re.compile(
+    r"\b(?:app|api|script|website|site|report|table|file|repo|package|tool|service|branch)\b"
+    r"|檔案|腳本|網站|程式|工具|報告|表格|套件|分支|專案|服務"
+    r"|`[^`\n]+`|(?:^|\s)(?:[\w.-]+/[\w./-]+|[\w-]+\.[a-z]{1,8})\b"
+    r"|\b(?:build|create|make|write|install|run|deploy)\s+(?:(?:an?|the)\s+)?"
+    r"(?!(?:an?|the|it|this|that|something|anything|thing|stuff|now|again)\b)[\w@./-]+", re.I)
+SPEC_DONE = re.compile(
+    r"\b(?:acceptance|definition of done|done when|until|so that|"
+    r"(?:must|should) (?:return|output|show|produce|support|pass)|(?:tests?|checks?) pass)\b"
+    r"|驗收|完成條件|做到|直到|能夠|要能|輸出|回傳|通過測試", re.I)
+
+
+def log_spec_gap(intent, text):
+    if (intent in ("build_request", "execute_request")
+            and not SPEC_TARGET.search(text) and not SPEC_DONE.search(text)):
+        gate_log.record("clarify", "spec_gap", kind="would_be_ambiguous")
 
 
 HOST_NAME = {"codex": "Codex", "claude": "Claude Code"}
@@ -662,7 +645,10 @@ def dispatch(intent, res, host="codex"):
     # prefs.BUILD saw "about to build" even though the label is something else
     if intent not in WHEEL_INTENTS + ("risky_action", "continue") and \
             blocks.get("research") == "on" and "research" in res.get("turn_overrides", {}):
-        do = DO["build_request"]
+        if intent == "ambiguous_request":
+            do += " Use Quick for that check."
+        else:
+            do = DO["build_request"]
     wheel = wheel_ref(res, host)
     if not wheel:
         do = DO_NO_WHEEL.get(intent, do)
@@ -794,7 +780,7 @@ def is_work_order(text):
 
 
 def hook(raw, host="codex"):
-    """UserPromptSubmit: tag + DO + prefs, or prefs alone when the router
+    """UserPromptSubmit: tag + DO + prefs, without an intent tag when the router
     abstains, or nothing at all when the turn is not the user talking.
     Fails open per part."""
     try:
@@ -824,10 +810,11 @@ def hook(raw, host="codex"):
     # the router has one.
     abstain = intent == UNSURE
     degraded = why.startswith("fallback:")
-    # A DO line is an order. Only give one when the router is sure; at
-    # conf=low the tag stays as a hint and the host model judges the rest.
-    # degraded keeps its DO: it says the router is broken, not a guess.
+    # Intent-based orders need a sure route. Keyword-based wheel and follow-up
+    # orders below don't promote a low-confidence route or arm the wheel gate.
     order = not abstain and (conf == "high" or degraded)
+    was_ambiguous = advance_clarification(data.get("session_id"), intent)
+    log_spec_gap(intent, text)
     lines = [] if abstain else ["genie: intent=%s conf=%s" % (intent, conf)]
     if secret_hit:
         lines.append(
@@ -852,23 +839,21 @@ def hook(raw, host="codex"):
     do_intent = "degraded" if degraded else intent
     if intent == "risky_action" and is_work_order(text):
         do_intent = "risky_ordered"
+    assumptions = intent == "continue" and was_ambiguous
     try:
         sys.path.insert(0, HERE)
         import prefs
         res = prefs.resolve(text)
-        if order:
-            lines.append(dispatch(do_intent, res, host))
-            if intent == "continue" and fresh_ambiguous(data.get("session_id")):
-                lines[-1] += " After acting, end with a short ASSUMPTIONS list naming every assumption you used."
-                clear_ambiguous(data.get("session_id"))
-        if order and intent == "ambiguous_request":
-            mark_ambiguous(data.get("session_id"))
-            log_spec_gap(text, data.get("session_id"))
-        arm_wheel_gate(data, intent, order, ext_log, res, host)
-        if not order and not abstain and (intent in WHEEL_INTENTS or LOW_BUILD_WORDS.search(text)):
+        do_line = dispatch(do_intent, res, host) if order else ""
+        if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
             ref = wheel_ref(res, host)
             if ref:
-                lines.append(WHEEL_HINT % ref)
+                do_line = LOW_WHEEL_DO % ref
+        if assumptions:
+            do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
+        if do_line:
+            lines.append(do_line)
+        arm_wheel_gate(data, intent, order, ext_log, res, host)
         # Claude gets the static prefs once from SessionStart; Codex has no such hook.
         due = host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)
@@ -879,7 +864,9 @@ def hook(raw, host="codex"):
     except Exception as e:  # prefs broken: still route
         sys.stderr.write("genie-router: prefs unavailable (%s)\n" % e)
         if order:
-            lines.append(dispatch(do_intent, {}, host))
+            lines.append(dispatch(do_intent, {}, host) + (" " + ASSUMPTIONS if assumptions else ""))
+        elif assumptions:
+            lines.append("DO: " + ASSUMPTIONS)
 
     log_route(text, intent, score, why, conf, ext_log)
     return "\n".join(lines)

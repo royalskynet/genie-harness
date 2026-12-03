@@ -130,6 +130,12 @@ class ClaimGateTests(unittest.TestCase):
         other = cited.replace("Plan", "Other")
         self.assertIn(other, self.run_hook(f"[Plan]({other})", GENIE_CLAIM_GATE="1"))
 
+    def test_url_stops_at_single_quote_before_self_closing_tag(self):
+        cited = "https://x.com/a"
+        with self.transcript.open("a", encoding="utf-8") as out:
+            out.write("\n" + json.dumps(result(f"<link href='{cited}'/>")))
+        self.assertEqual(self.run_hook(f"See {cited}.", GENIE_CLAIM_GATE="1"), "")
+
     def test_remote_abbreviation_requires_matching_evidence(self):
         short = "beef1234"
         full = short + "c1d2e3f4a5b6c7d8e9f0123456789012"

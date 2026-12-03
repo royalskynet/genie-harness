@@ -139,6 +139,13 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 
 唯一例外：把 `guard` 交給另一個**真的裝成 PreToolUse hook** 的守門工具。只改設定檔做不到。
 
+### 可選的收尾檢查（Claude Code）
+
+- **核對來源**：用 `GENIE_CLAIM_GATE=1 claude` 啟動。收尾回覆的網址要出現在這一輪的工具輸出或你的訊息裡；commit 可用這輪證據或本機 Git 核對，檔案路徑則查本機。這不是內容審核，也不會連網查網址。
+- **限制篇幅**：啟動時可設 `GENIE_REPLY_MAX_CHARS`（字元）、`GENIE_REPLY_MAX_LINES`（行）或 `GENIE_REPLY_MAX_LIST_ITEMS`（Markdown 列表項目），例如 `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`。每項獨立，沒設或填 0 就不限制；字元數含空白與標記。原本的語氣抽查不變。
+- 前兩項預設關閉，不呼叫模型；有疑點或超出上限時，請 Claude 重寫一次，不會反覆攔截。查證工具出錯則放行。
+- **避免偏題**：需要時用 Claude Code 原生的 [`/goal`](https://code.claude.com/docs/en/goal)，例如 `/goal 只修登入逾時，測試過後停止`。只對這個工作階段生效，由另一個模型檢查是否達成你指定的目標，會占用模型用量。Genie 不會自行開啟，也未替 Codex 或 OpenCode 接上第二模型。
+
 ### 跟其他套件撞功能
 
 - 另一個工具也在擋指令、找輪子、管語氣時，Genie 只問你一次交給誰，附建議。
@@ -417,6 +424,13 @@ Not blocks; no preference disables them:
 - **Host permissions**: Codex sandbox/approval, Claude Code permission prompts.
 
 The one exception: handing `guard` to another command guard that is actually installed as a PreToolUse hook. A prefs file alone can't do it.
+
+### Optional final-reply checks (Claude Code)
+
+- **Check references**: start with `GENIE_CLAIM_GATE=1 claude`. URLs must appear in this turn's successful tool results or your message. Commit hashes can also be checked against local Git, and file paths are checked on disk. This does not check what a source says or fetch any URLs.
+- **Limit length**: set `GENIE_REPLY_MAX_CHARS`, `GENIE_REPLY_MAX_LINES`, or `GENIE_REPLY_MAX_LIST_ITEMS` (Markdown items) at launch, e.g. `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`. Each limit is independent; unset or 0 means unlimited. Characters include whitespace and markup. The existing tone check is unchanged.
+- Both checks default to off and call no model. They ask for one revision on a finding, not repeatedly. A verification error does not block the reply.
+- **Stay on target**: use Claude Code's built-in [`/goal`](https://code.claude.com/docs/en/goal) when needed, e.g. `/goal fix only the login timeout and stop after testing`. It's session-scoped and uses a second model to check the goal you set, so it consumes model usage. Genie doesn't enable it automatically or add a second model to Codex or OpenCode.
 
 ### Overlapping tools
 

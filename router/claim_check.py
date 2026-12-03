@@ -26,7 +26,7 @@ import sys
 
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 # ponytail: one level of balanced URL delimiters; nested ones need balancing.
-URL_CHAR = r"""[^\s<>()\[\]`"'“”‘’，。、！？；]"""
+URL_CHAR = r"""(?:[^\s<>()\[\]`"'“”‘’，。、！？；]|'(?=[\w/%~+@=]))"""
 URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
                     % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
@@ -58,8 +58,9 @@ def extract(text):
         # remains. Prose like "and/or." then fails the anchor/extension test
         # below as before, but a real path ending a sentence still gets
         # checked instead of being skipped unverified.
+        has_trailing_slash = tok.rstrip(".").endswith("/")
         tok = tok.rstrip("/.")
-        if SLASH_COMMAND_RE.fullmatch(tok):
+        if not has_trailing_slash and SLASH_COMMAND_RE.fullmatch(tok):
             continue  # ambiguous bare /name (e.g. /goal), not evidence of a file claim
         if not (tok.startswith(("/", "~/", "./", "../")) or "." in tok):
             continue  # bare a/b with no anchor or extension: not a path claim

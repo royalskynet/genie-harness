@@ -10,7 +10,7 @@ from done_gate import _lines, _text
 
 GH_COMMIT = re.compile(r"https?://github\.com/[^/?#]+/[^/?#]+/commit/([0-9a-f]{7,40})(?=[?#]|$)",
                        re.I)
-LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+\S")
+LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+(?=\S)")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
@@ -61,17 +61,26 @@ def claim_feedback(data, reply):
 
 def list_item_count(lines):
     fence = ""
+    indent = 0
     count = 0
     for line in lines:
+        if fence:
+            if not indent or not line.strip() or line.startswith(" " * indent):
+                marker = FENCE.match(line[indent:])
+                if marker:
+                    run, rest = marker.groups()
+                    if run[0] == fence[0] and len(run) >= len(fence) and not rest.strip():
+                        fence = ""
+                continue
+            fence = ""  # an outdented line ends the list item and its fence
+        item = LIST_ITEM.match(line)
+        indent = item.end() if item else 0
+        if item:
+            count += 1
+        line = line[indent:]
         marker = FENCE.match(line)
         if marker:
-            run, rest = marker.groups()
-            if not fence:
-                fence = run
-            elif run[0] == fence[0] and len(run) >= len(fence) and not rest.strip():
-                fence = ""
-        elif not fence and LIST_ITEM.match(line):
-            count += 1
+            fence = marker.group(1)
     return count
 
 

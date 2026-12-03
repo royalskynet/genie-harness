@@ -99,6 +99,9 @@ class ClaimGateTests(unittest.TestCase):
         self.assertEqual(self.run_hook("Use `/goal` to stay on track.", GENIE_CLAIM_GATE="1"), "")
         path = str(self.repo / "missing")
         self.assertIn(path, self.run_hook(f"Wrote {path}.", GENIE_CLAIM_GATE="1"))
+        root_dir = "/" + self.repo.name + "-not-created"
+        self.assertIn(root_dir, self.run_hook(f"Wrote `{root_dir}/`.",
+                                            GENIE_CLAIM_GATE="1"))
 
     def test_backticked_paths_keep_spaces(self):
         folder = self.repo / "dir/My Project"
@@ -119,6 +122,13 @@ class ClaimGateTests(unittest.TestCase):
                 self.transcript.write_text(json.dumps(user(f"Check {cited}.")), encoding="utf-8")
                 self.assertEqual(self.run_hook(f"[Link]({cited})", GENIE_CLAIM_GATE="1"), "")
                 self.assertIn(other, self.run_hook(f"[Link]({other})", GENIE_CLAIM_GATE="1"))
+
+    def test_url_keeps_internal_apostrophes_but_not_surrounding_quotes(self):
+        cited = "https://example.com/Team's/Plan.docx"
+        self.transcript.write_text(json.dumps(user(f"Check '{cited}'.")), encoding="utf-8")
+        self.assertEqual(self.run_hook(f"[Plan]({cited})", GENIE_CLAIM_GATE="1"), "")
+        other = cited.replace("Plan", "Other")
+        self.assertIn(other, self.run_hook(f"[Plan]({other})", GENIE_CLAIM_GATE="1"))
 
     def test_remote_abbreviation_requires_matching_evidence(self):
         short = "beef1234"
@@ -167,6 +177,11 @@ class ClaimGateTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="1"), "")
                 self.assertIn("2 list items", self.run_hook(reply + "\n- another item",
                                                            GENIE_REPLY_MAX_LIST_ITEMS="1"))
+
+    def test_list_limit_counts_items_after_a_fence_opened_by_an_item(self):
+        reply = "- ```sh\n  - not a list item\n  ```\n- Next step\n- Final step"
+        self.assertEqual(self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="3"), "")
+        self.assertIn("3 list items", self.run_hook(reply, GENIE_REPLY_MAX_LIST_ITEMS="1"))
 
 
 if __name__ == "__main__":

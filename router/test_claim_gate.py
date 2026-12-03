@@ -143,6 +143,13 @@ class ClaimGateTests(unittest.TestCase):
             out.write("\n" + json.dumps(result(f"<link href='{cited}'/>")))
         self.assertEqual(self.run_hook(f"See {cited}.", GENIE_CLAIM_GATE="1"), "")
 
+    def test_url_stops_before_markdown_footnote_reference(self):
+        cited = "https://x.com/a"
+        self.transcript.write_text(json.dumps(user(f"See {cited}.")), encoding="utf-8")
+        self.assertEqual(self.run_hook(f"Source: {cited}[^1]", GENIE_CLAIM_GATE="1"), "")
+        self.assertIn("could not be verified: https://x.com/b.",
+                      self.run_hook("Source: https://x.com/b[^note]", GENIE_CLAIM_GATE="1"))
+
     def test_remote_abbreviation_requires_matching_evidence(self):
         short = "beef1234"
         full = short + "c1d2e3f4a5b6c7d8e9f0123456789012"

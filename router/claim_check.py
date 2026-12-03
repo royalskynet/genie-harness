@@ -27,7 +27,7 @@ import sys
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 # ponytail: one level of balanced URL delimiters; nested ones need balancing.
 URL_CHAR = r"""(?:[^\s<>()\[\]`"'“”‘’，。、！？；]|'(?!/>)(?=[\w/%~+@=]))"""
-URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
+URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[(?!\^)%s*\])+"
                     % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
 BARE_PATH_RE = re.compile(r"[\w.~+-]*/[\w./+-]*")

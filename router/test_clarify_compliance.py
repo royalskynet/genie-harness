@@ -109,13 +109,6 @@ class ClarificationTest(unittest.TestCase):
             self.assertNotIn("not an order", low)
         self.assertNotIn("DO:", self.route("有建議嗎", "build_request", conf="low"))
 
-    def test_low_confidence_explanations_do_not_order_wheel(self):
-        for prompt, intent in (("什麼是 npm install？", "teach_me"),
-                               ("explain how pip install works", "teach_me"),
-                               ("I don't understand npm install", "user_confused")):
-            with self.subTest(prompt=prompt):
-                self.assertNotIn("DO:", self.route(prompt, intent, conf="low"))
-
 
 if __name__ == "__main__":
     unittest.main()

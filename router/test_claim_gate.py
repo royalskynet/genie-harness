@@ -95,6 +95,11 @@ class ClaimGateTests(unittest.TestCase):
         reply = f"見[來源]({GOOD})，`dir/missing.py` 已更新。"
         self.assertIn("dir/missing.py", self.run_hook(reply, GENIE_CLAIM_GATE="1"))
 
+    def test_slash_command_is_not_a_file_claim(self):
+        self.assertEqual(self.run_hook("Use `/goal` to stay on track.", GENIE_CLAIM_GATE="1"), "")
+        path = str(self.repo / "missing")
+        self.assertIn(path, self.run_hook(f"Wrote {path}.", GENIE_CLAIM_GATE="1"))
+
     def test_url_keeps_bracketed_query_keys_and_ipv6_hosts(self):
         for cited, other in (
             ("https://example.com/search?a[0]=1", "https://example.com/search?a[0]=2"),

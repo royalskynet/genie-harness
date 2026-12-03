@@ -31,6 +31,7 @@ URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
                     % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
 PATH_TOKEN_RE = re.compile(r"[\w.~+-]*[/][\w./+-]*")
+SLASH_COMMAND_RE = re.compile(r"/[\w-]+")
 
 
 def extract(text):
@@ -58,6 +59,8 @@ def extract(text):
         # below as before, but a real path ending a sentence still gets
         # checked instead of being skipped unverified.
         tok = tok.rstrip("/.")
+        if SLASH_COMMAND_RE.fullmatch(tok):
+            continue  # ambiguous bare /name (e.g. /goal), not evidence of a file claim
         if not (tok.startswith(("/", "~/", "./", "../")) or "." in tok):
             continue  # bare a/b with no anchor or extension: not a path claim
         if tok and tok not in seen_path:

@@ -95,6 +95,16 @@ class ClaimGateTests(unittest.TestCase):
         reply = f"見[來源]({GOOD})，`dir/missing.py` 已更新。"
         self.assertIn("dir/missing.py", self.run_hook(reply, GENIE_CLAIM_GATE="1"))
 
+    def test_url_keeps_bracketed_query_keys_and_ipv6_hosts(self):
+        for cited, other in (
+            ("https://example.com/search?a[0]=1", "https://example.com/search?a[0]=2"),
+            ("http://[::1]/x", "http://[::2]/x"),
+        ):
+            with self.subTest(cited=cited):
+                self.transcript.write_text(json.dumps(user(f"Check {cited}.")), encoding="utf-8")
+                self.assertEqual(self.run_hook(f"[Link]({cited})", GENIE_CLAIM_GATE="1"), "")
+                self.assertIn(other, self.run_hook(f"[Link]({other})", GENIE_CLAIM_GATE="1"))
+
     def test_remote_abbreviation_requires_matching_evidence(self):
         short = "beef1234"
         full = short + "c1d2e3f4a5b6c7d8e9f0123456789012"

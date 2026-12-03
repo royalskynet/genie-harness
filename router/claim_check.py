@@ -25,9 +25,10 @@ import subprocess
 import sys
 
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
-# ponytail: one level of balanced URL parentheses; nested ones need balancing.
+# ponytail: one level of balanced URL delimiters; nested ones need balancing.
 URL_CHAR = r"""[^\s<>()\[\]`"'“”‘’，。、！？；]"""
-URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\))+" % (URL_CHAR, URL_CHAR))
+URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[%s*\])+"
+                    % (URL_CHAR, URL_CHAR, URL_CHAR))
 # A claim-shaped path: absolute, ~/..., ./..., ../..., or dir/file.ext.
 PATH_TOKEN_RE = re.compile(r"[\w.~+-]*[/][\w./+-]*")
 

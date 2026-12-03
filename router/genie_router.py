@@ -845,7 +845,8 @@ def hook(raw, host="codex"):
         import prefs
         res = prefs.resolve(text)
         do_line = dispatch(do_intent, res, host) if order else ""
-        if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
+        if (not order and conf == "low" and intent not in ("teach_me", "user_confused")
+                and LOW_BUILD_WORDS.search(text)):
             ref = wheel_ref(res, host)
             if ref:
                 do_line = LOW_WHEEL_DO % ref

@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- AGENTS.md：吸收 poteto（lauren）提示詞做法——複雜目標先復述再動手、查原因只看實證、修根因不貼補丁、同一個糾正出現第二次就寫成檢查而不是再加規則。常駐總量只增加約 0.6 KB。 · AGENTS.md: adopts poteto's prompting habits: restate a complex goal before acting, investigate empirically, fix root causes not patches, and turn a correction that repeats into a check instead of another rule.
+- AGENTS.md：經 suoha_ai 整理的 poteto（lauren）做法，只收新增的一條——同一個糾正出現第二次，寫成 hook／測試／lint，不再加規則文字。其餘幾點（復述、實證、修根因）已被 prefs、claim_gate、genie-fix 涵蓋，不重複。 · AGENTS.md: from suoha_ai's write-up of poteto's habits, keeps the one new rule: a correction that repeats becomes a hook/test/lint, not another line of rules. The rest (restate, be empirical, fix root causes) is already covered by prefs, claim_gate and genie-fix.
 
 ## 0.5.9 — 2026-11-11
 

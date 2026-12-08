@@ -26,3 +26,11 @@ def test_gate_stats_golden(tmp_path):
         "delegate\t1\t1\t0\t0\t0\t0/1 (0%)\t0%\n"
         "wheel\t6\t3\t1\t1\t1\t1/2 (50%)\t33%\n"
     )
+
+
+if __name__ == "__main__":
+    import pathlib
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        test_gate_stats_golden(pathlib.Path(d))
+    print("PASS  gate_stats golden")

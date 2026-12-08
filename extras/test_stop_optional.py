@@ -27,3 +27,9 @@ def test_two_blocks_merge_into_one_json_in_gate_order():
     blame = json.loads(run("blame_gate.py", data, **env))["reason"]
     claim = json.loads(run("claim_gate.py", data, **env))["reason"]
     assert out == {"decision": "block", "reason": blame + "\n" + claim}
+
+
+if __name__ == "__main__":
+    test_single_block_passes_through_unchanged()
+    test_two_blocks_merge_into_one_json_in_gate_order()
+    print("PASS  stop_optional: pass-through, merged double block")

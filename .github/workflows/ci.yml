@@ -31,13 +31,13 @@ jobs:
         run: bash -n install.sh update.sh get.sh claude/session_start.sh
       # Invalid escapes like "\|" only warn today; a later Python makes them errors.
       - name: python syntax
-        run: python -W error::SyntaxWarning -m compileall -q -f router tests
+        run: python -W error::SyntaxWarning -m compileall -q -f router extras tests
       - name: python tests
         env:
           GENIE_STATE_DIR: ${{ runner.temp }}/genie-state
         run: |
           set -e
-          for t in router/test_*.py tests/test_*.py; do
+          for t in router/test_*.py extras/test_*.py tests/test_*.py; do
             echo "== $t"
             python "$t"
           done

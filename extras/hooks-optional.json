@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "python3 \"__GENIE_DIR__/extras/stop_optional.py\"",
-            "timeout": 5
+            "timeout": 15
           }
         ]
       }

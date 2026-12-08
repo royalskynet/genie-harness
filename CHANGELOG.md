@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## 未發布 · Unreleased
+
+- 減肥第二輪（功能不變）：提醒型閘改為選配。`blame_gate`、`tone_gate`、`claim_gate`、`claim_check`、`big_output_gate` 及其測試搬到 `extras/`，預設的 `claude/hooks.json` 不再掛它們；要用請照 README 把 `extras/hooks-optional.json` 併進 `~/.claude/settings.json`。選配的 Stop 三關合成一個 `extras/stop_optional.py`。 · Slimming round 2 (no behavior change to the core gates): the reminder gates are now optional and live in `extras/`; the default `claude/hooks.json` no longer hooks them. See README to enable `extras/hooks-optional.json`. The three optional Stop gates run from one `extras/stop_optional.py`.
+
 ## 0.5.9 — 2026-11-11
 
 - 常駐載入瘦身：prefs 砍掉和 AGENTS.md 重複的三句（停手規則、research 提示、「使用者不會打指令」），開場那份從 1562 降到 1166 bytes；Claude Code 上單則訊息只動一個開關時不再重送整段常駐規則；定期重送從每 12 則改成每 24 則（`GENIE_PREFS_REFRESH=<N>` 照舊可調）。停手規則現在只在 AGENTS.md，原句獨有的兩個子句（猜錯要整個重來也先問、問題一次問完）一併搬過去。 · Slimmer standing context: prefs drops three lines AGENTS.md already says (the stop rule, the research hint, "they cannot type commands"), 1562 -> 1166 bytes at session start; on Claude Code a message that flips one block no longer re-sends the whole always-on line; the periodic refresh goes from every 12th to every 24th prompt (`GENIE_PREFS_REFRESH=<N>` still tunes it). The stop rule now lives only in AGENTS.md, with its two extra clauses moved there (#52, #53).

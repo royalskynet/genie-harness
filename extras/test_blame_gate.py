@@ -72,10 +72,15 @@ def main():
         p = run(junk)
         if p.returncode != 0 or p.stdout.strip():
             fails.append("MALFORMED NOT SAFE: %r" % junk)
-    with open(os.path.join(HERE, "..", "claude", "hooks.json"), encoding="utf-8") as fh:
+    with open(os.path.join(HERE, "hooks-optional.json"), encoding="utf-8") as fh:
         stops = json.load(fh)["hooks"].get("Stop", [])
-    if not any("blame_gate.py" in h["command"] for m in stops for h in m["hooks"]):
-        fails.append("claude/hooks.json Stop hook does not reference blame_gate.py")
+    if not any("stop_optional.py" in h["command"] for m in stops for h in m["hooks"]):
+        fails.append("extras/hooks-optional.json Stop hook does not reference stop_optional.py")
+    if "import blame_gate" not in open(os.path.join(HERE, "stop_optional.py"), encoding="utf-8").read():
+        fails.append("stop_optional.py does not dispatch blame_gate")
+    with open(os.path.join(HERE, "..", "claude", "hooks.json"), encoding="utf-8") as fh:
+        if "blame_gate" in fh.read():
+            fails.append("blame_gate must not be in the default claude/hooks.json")
     if fails:
         print("FAIL (%d):" % len(fails))
         for f in fails:

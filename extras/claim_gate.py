@@ -5,6 +5,7 @@ import os
 import re
 import sys
 
+import _router  # noqa: F401  (puts ../router on sys.path)
 from claim_check import URL_RE, check_path, check_sha, extract
 from done_gate import _lines, _text
 

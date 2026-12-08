@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the registered Claude Stop command with a synthetic transcript."""
+"""Exercise the registered optional Stop command (stop_optional.py, which runs claim_gate) with a synthetic transcript."""
 import json
 import os
 import shlex
@@ -11,7 +11,7 @@ from pathlib import Path
 from test_claim_check import git
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = json.loads((ROOT / "claude/hooks.json").read_text(encoding="utf-8"))
+CONFIG = json.loads((ROOT / "extras/hooks-optional.json").read_text(encoding="utf-8"))
 SETTINGS = ("GENIE_CLAIM_GATE", "GENIE_REPLY_MAX_CHARS",
             "GENIE_REPLY_MAX_LINES", "GENIE_REPLY_MAX_LIST_ITEMS")
 GOOD = "https://github.com/royalskynet/genie-harness/issues/49"
@@ -49,13 +49,13 @@ class ClaimGateTests(unittest.TestCase):
 
     def run_hook(self, reply, *, payload=None, **settings):
         commands = [h["command"] for entry in CONFIG["hooks"]["Stop"]
-                    for h in entry["hooks"] if "/router/claim_gate.py" in h.get("command", "")]
-        self.assertEqual(len(commands), 1, "claim gate must be registered once under Stop")
+                    for h in entry["hooks"] if "/extras/stop_optional.py" in h.get("command", "")]
+        self.assertEqual(len(commands), 1, "claim gate (via stop_optional.py) must be registered once under Stop")
         env = {k: v for k, v in os.environ.items() if k not in SETTINGS}
         env.update(settings)
         data = {"cwd": str(self.repo), "transcript_path": str(self.transcript),
                 "last_assistant_message": reply, **(payload or {})}
-        command = shlex.split(commands[0].replace("${CLAUDE_PLUGIN_ROOT}", str(ROOT)))
+        command = shlex.split(commands[0].replace("__GENIE_DIR__", str(ROOT)))
         p = subprocess.run(command, input=json.dumps(data), env=env, cwd=ROOT,
                            capture_output=True, text=True, timeout=5)
         self.assertEqual((p.returncode, p.stderr), (0, ""))

@@ -17,6 +17,7 @@ import json
 import re
 import sys
 
+import _router  # noqa: F401  (puts ../router on sys.path)
 import defer
 import gate_log
 import prefs

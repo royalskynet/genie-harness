@@ -18,7 +18,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DONE = os.path.join(HERE, "done_gate.py")
-BLAME = os.path.join(HERE, "blame_gate.py")
+BLAME = os.path.join(HERE, "..", "extras", "blame_gate.py")  # optional gate lives in extras/
 ROUTER = os.path.join(HERE, "genie_router.py")
 SID = "defer-selftest-1"
 

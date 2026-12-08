@@ -133,16 +133,18 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 - **完成閘**（`done_gate.py`，只有 Claude Code）：改了程式檔卻什麼都沒跑，擋一次要你跑給它看。`ls`／`cat`／`git status` 這類只看一眼的指令不算跑過。收尾那句引用的 commit hash 或 GitHub issue／PR 網址，若這個 session 的工具輸出和你的訊息裡都沒出現過，也擋一次：這種 ID 只能照抄、不能推算，沒出現過就是編的。數字不查（加總、百分比本來就是算出來的）。Codex 沒有對等的 Stop 事件，所以沒接。
 - **決定閘**（`decide_gate.py`，只有 Claude Code）：可逆的問題，模型自己已經標了唯一一個「(Recommended)」，就不准問你，直接照它做，回報時講一句採用了哪個預設、怎麼改。不可逆的問題一定問，但必須剛好標一個建議選項並寫理由，空白選擇題擋回去重問。不呼叫模型。擋下時訊息開頭是 `Genie decide_gate:`，並記一行到 `~/.genie/decide.log`（`GENIE_DECIDE_LOG=0` 關），跟別的閘疊跑時分得出是誰擋的。
 - **連敗閘**（`fail_streak.py`）：同一個指令或同一個檔連續失敗 2 次，叫模型停下重讀錯誤，先列 3 個能被證明是錯的替代原因（設定過期、權限、路由走錯、依賴沒在跑）各跑一個最小檢查，排除前不准只靠換模型、加 timeout、重送或重啟，不試第三招。
-- **歸因閘**（`blame_gate.py`，只有 Claude Code）：收尾那句把失敗推給「模型太弱」或「timeout」、卻沒列任何替代原因，擋一次要它補。已經寫了排除過什麼就放行。不呼叫模型。
-- **語氣抽查**（`tone_gate.py`，只有 Claude Code）：收尾那則回覆若有中文 AI 腔（「不是 X 而是 Y」、結論冒號、「說白了」、「對於…來說」、頓號連排四項以上、破折號過多），下一輪提醒模型別再這樣寫。不擋回覆、不呼叫模型；`humanize` 關掉就不查。句型依據 [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone) 的同題配對研究。
+- **歸因閘**（選配，`blame_gate.py`，只有 Claude Code）：收尾那句把失敗推給「模型太弱」或「timeout」、卻沒列任何替代原因，擋一次要它補。已經寫了排除過什麼就放行。不呼叫模型。
+- **語氣抽查**（選配，`tone_gate.py`，只有 Claude Code）：收尾那則回覆若有中文 AI 腔（「不是 X 而是 Y」、結論冒號、「說白了」、「對於…來說」、頓號連排四項以上、破折號過多），下一輪提醒模型別再這樣寫。不擋回覆、不呼叫模型；`humanize` 關掉就不查。句型依據 [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone) 的同題配對研究。
 - **宿主權限層**：Codex 的 sandbox／approval、Claude Code 的權限確認。
 
 唯一例外：把 `guard` 交給另一個**真的裝成 PreToolUse hook** 的守門工具。只改設定檔做不到。
 
 ### 可選的收尾檢查（Claude Code）
 
-- **核對來源**：用 `GENIE_CLAIM_GATE=1 claude` 啟動。收尾回覆的網址要出現在這一輪的工具輸出或你的訊息裡；commit 可用這輪證據或本機 Git 核對，檔案路徑則查本機。這不是內容審核，也不會連網查網址。
-- **限制篇幅**：啟動時可設 `GENIE_REPLY_MAX_CHARS`（字元）、`GENIE_REPLY_MAX_LINES`（行）或 `GENIE_REPLY_MAX_LIST_ITEMS`（Markdown 列表項目），例如 `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`。每項獨立，沒設或填 0 就不限制；字元數含空白與標記。原本的語氣抽查不變。
+- **核對來源**（選配，需先啟用 `extras/hooks-optional.json`）：用 `GENIE_CLAIM_GATE=1 claude` 啟動。收尾回覆的網址要出現在這一輪的工具輸出或你的訊息裡；commit 可用這輪證據或本機 Git 核對，檔案路徑則查本機。這不是內容審核，也不會連網查網址。
+- **限制篇幅**（選配，同上）：啟動時可設 `GENIE_REPLY_MAX_CHARS`（字元）、`GENIE_REPLY_MAX_LINES`（行）或 `GENIE_REPLY_MAX_LIST_ITEMS`（Markdown 列表項目），例如 `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`。每項獨立，沒設或填 0 就不限制；字元數含空白與標記。原本的語氣抽查不變。
+
+**選配提醒閘怎麼啟用**：歸因閘、語氣抽查、核對來源、限制篇幅、大輸出提醒（`big_output_gate.py`）預設不掛，程式放在 `extras/`。要用就把 `extras/hooks-optional.json` 裡 `hooks` 的內容併進 `~/.claude/settings.json` 的 `hooks`，並把 `__GENIE_DIR__` 換成 Genie 的安裝路徑（讀 `~/.claude/plugins/installed_plugins.json` 裡 `genie-harness@genie-harness` 的 `installPath`；路徑帶版本號，升級後要重改）。Stop 事件只掛一個 `stop_optional.py`，它依序跑歸因、語氣、核對三關；同一輪有兩關以上要擋時，理由合成一個 JSON，用換行隔開。
 - 前兩項預設關閉，不呼叫模型；有疑點或超出上限時，請 Claude 重寫一次，不會反覆攔截。查證工具出錯則放行。
 - **避免偏題**：需要時用 Claude Code 原生的 [`/goal`](https://code.claude.com/docs/en/goal)，例如 `/goal 只修登入逾時，測試過後停止`。只對這個工作階段生效，由另一個模型檢查是否達成你指定的目標，會占用模型用量。Genie 不會自行開啟，也未替 Codex 或 OpenCode 接上第二模型。
 
@@ -253,8 +255,7 @@ router/
   done_gate.py             Stop（Claude Code 限定）：改了程式檔卻沒跑，或引用沒出現過的 commit／issue → 擋一次
   decide_gate.py           PreToolUse(AskUserQuestion)：可逆且已有建議 → 照做不問；不可逆缺建議或理由 → 重問
   fail_streak.py           PostToolUse(Failure)：同指令或同檔連敗 2 次 → 停下重讀、先排除替代原因
-  blame_gate.py            Stop（Claude Code 限定）：怪模型或 timeout 卻沒列替代原因 → 擋一次
-  tone_gate.py             Stop（Claude Code 限定）：回覆有中文 AI 腔 → 下一輪提醒，不擋
+  （歸因、語氣、核對來源、大輸出提醒等選配閘已搬到 extras/，見上方「選配提醒閘怎麼啟用」）
   safe_update.py           Claude Code 更新：所有 scope 一起升，舊版留給開著的 session
   selftest.py              SessionStart 自我檢查，正常時不出聲
   eval_set.json            102 句手寫 dev 語料（不是 benchmark）
@@ -419,16 +420,18 @@ Not blocks; no preference disables them:
 - **Done gate** (`done_gate.py`, Claude Code only): edited code and ran nothing → blocks once and asks for a real run. Look-only commands (`ls`, `cat`, `git status`) don't count. It also blocks once when the final reply cites a commit hash or a GitHub issue/PR URL that no tool output or user message this session contains: such ids can only be quoted, not derived. Numbers are not checked (sums and percentages are computed). Codex has no matching Stop event, so it is not wired there.
 - **Decide gate** (`decide_gate.py`, Claude Code only): a reversible question where the model already marked exactly one option "(Recommended)" is denied, so it does that and says in one line which default it took. Irreversible questions are always asked, but must mark exactly one recommendation with a reason; a bare choice is sent back. No model call. Each deny starts with `Genie decide_gate:` and logs one line to `~/.genie/decide.log` (`GENIE_DECIDE_LOG=0` turns it off), so a stacked gate can be told apart.
 - **Fail-streak gate** (`fail_streak.py`): the same command or the same file fails twice → the model stops, re-reads the error, and checks three alternative causes a test could prove wrong (stale config, permissions, wrong route, a dependency not running) before swapping models, raising timeouts, resending or restarting.
-- **Blame gate** (`blame_gate.py`, Claude Code only): the final reply blames the model or a timeout and names no alternative cause → blocks once and asks for them. Replies that say what was ruled out pass. No model call.
-- **Tone check** (`tone_gate.py`, Claude Code only): the final reply has Chinese AI-tone patterns (the "not X but Y" turn, conclusion colons, stock openers, topic shells, 4+ items joined by 、, too many dashes) → a note for the next turn. Never blocks, no model call, skipped when `humanize` is off. Patterns from the paired study in [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone).
+- **Blame gate** (optional, `blame_gate.py`, Claude Code only): the final reply blames the model or a timeout and names no alternative cause → blocks once and asks for them. Replies that say what was ruled out pass. No model call.
+- **Tone check** (optional, `tone_gate.py`, Claude Code only): the final reply has Chinese AI-tone patterns (the "not X but Y" turn, conclusion colons, stock openers, topic shells, 4+ items joined by 、, too many dashes) → a note for the next turn. Never blocks, no model call, skipped when `humanize` is off. Patterns from the paired study in [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone).
 - **Host permissions**: Codex sandbox/approval, Claude Code permission prompts.
 
 The one exception: handing `guard` to another command guard that is actually installed as a PreToolUse hook. A prefs file alone can't do it.
 
 ### Optional final-reply checks (Claude Code)
 
-- **Check references**: start with `GENIE_CLAIM_GATE=1 claude`. URLs must appear in this turn's successful tool results or your message. Commit hashes can also be checked against local Git, and file paths are checked on disk. This does not check what a source says or fetch any URLs.
-- **Limit length**: set `GENIE_REPLY_MAX_CHARS`, `GENIE_REPLY_MAX_LINES`, or `GENIE_REPLY_MAX_LIST_ITEMS` (Markdown items) at launch, e.g. `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`. Each limit is independent; unset or 0 means unlimited. Characters include whitespace and markup. The existing tone check is unchanged.
+- **Check references** (optional, enable `extras/hooks-optional.json` first): start with `GENIE_CLAIM_GATE=1 claude`. URLs must appear in this turn's successful tool results or your message. Commit hashes can also be checked against local Git, and file paths are checked on disk. This does not check what a source says or fetch any URLs.
+- **Limit length** (optional, same): set `GENIE_REPLY_MAX_CHARS`, `GENIE_REPLY_MAX_LINES`, or `GENIE_REPLY_MAX_LIST_ITEMS` (Markdown items) at launch, e.g. `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`. Each limit is independent; unset or 0 means unlimited. Characters include whitespace and markup. The existing tone check is unchanged.
+
+**Enabling the optional reminder gates**: the blame gate, tone check, reference check, length limit and big-output warning (`big_output_gate.py`) are not hooked by default; the code lives in `extras/`. To use them, merge the `hooks` of `extras/hooks-optional.json` into `hooks` in `~/.claude/settings.json` and replace `__GENIE_DIR__` with the Genie install path (`installPath` of `genie-harness@genie-harness` in `~/.claude/plugins/installed_plugins.json`; the path carries the version, so redo it after an update). The Stop event hooks one `stop_optional.py` that runs blame, tone and claim in that order; if two or more gates block in the same turn, their reasons are merged into one JSON object, joined by a newline.
 - Both checks default to off and call no model. They ask for one revision on a finding, not repeatedly. A verification error does not block the reply.
 - **Stay on target**: use Claude Code's built-in [`/goal`](https://code.claude.com/docs/en/goal) when needed, e.g. `/goal fix only the login timeout and stop after testing`. It's session-scoped and uses a second model to check the goal you set, so it consumes model usage. Genie doesn't enable it automatically or add a second model to Codex or OpenCode.
 
@@ -539,8 +542,7 @@ router/
   done_gate.py             Stop (Claude Code only): edited code and ran nothing, or cited an unseen commit/issue → block once
   decide_gate.py           PreToolUse(AskUserQuestion): reversible with a recommendation → do it; irreversible without one → re-ask
   fail_streak.py           PostToolUse(Failure): same command or file fails twice → stop, re-read, rule out alternatives
-  blame_gate.py            Stop (Claude Code only): blames model or timeout with no alternative cause → block once
-  tone_gate.py             Stop (Claude Code only): Chinese AI-tone patterns in the reply → note next turn, never blocks
+  (the optional blame / tone / claim / big-output gates now live in extras/, see "Enabling the optional reminder gates")
   safe_update.py           Claude Code update: every scope at once, old version kept for open sessions
   selftest.py              SessionStart self-check, silent when healthy
   eval_set.json            102 hand-written dev cases (NOT a benchmark)

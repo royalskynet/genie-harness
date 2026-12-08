@@ -100,14 +100,17 @@ def main():
         fails.append("FAIL 6: empty tool_response must stay silent")
 
     try:
-        hooks_data = json.load(open(os.path.join(ROOT, "claude", "hooks.json")))
+        hooks_data = json.load(open(os.path.join(ROOT, "extras", "hooks-optional.json")))
         cmds = json.dumps(hooks_data.get("hooks", {}).get("PostToolUse", []))
         if "big_output_gate.py" not in cmds:
-            fails.append("FAIL 7: PostToolUse in claude/hooks.json lacks big_output_gate.py")
-        if "${CLAUDE_PLUGIN_ROOT}" not in cmds:
-            fails.append("FAIL 7: big_output_gate hook is not plugin-root relative")
+            fails.append("FAIL 7: PostToolUse in extras/hooks-optional.json lacks big_output_gate.py")
+        if "__GENIE_DIR__" not in cmds:
+            fails.append("FAIL 7: big_output_gate hook does not use the __GENIE_DIR__ placeholder")
+        default = json.dumps(json.load(open(os.path.join(ROOT, "claude", "hooks.json"))))
+        if "big_output_gate" in default:
+            fails.append("FAIL 7: big_output_gate must not be in the default claude/hooks.json")
     except Exception as e:
-        fails.append("FAIL 7: could not read claude/hooks.json: %s" % e)
+        fails.append("FAIL 7: could not read hooks config: %s" % e)
 
     if fails:
         print("FAIL (%d):" % len(fails))

@@ -15,6 +15,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import _router  # noqa: F401  (puts ../router on sys.path)
 import gate_log
 
 DEFAULT_LIMIT = 200

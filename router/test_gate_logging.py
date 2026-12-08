@@ -29,7 +29,8 @@ class GateLoggingTest(unittest.TestCase):
 
     def invoke(self, script, payload):
         proc = subprocess.run(
-            [sys.executable, str(HERE / (script + ".py"))],
+            [sys.executable, str(next(d / (script + ".py") for d in (HERE, HERE.parent / "extras")
+                                      if (d / (script + ".py")).exists()))],
             input=payload if isinstance(payload, str) else json.dumps(payload),
             env=self.env, capture_output=True, text=True, check=True,
         )

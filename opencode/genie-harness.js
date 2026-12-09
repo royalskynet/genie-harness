@@ -5,6 +5,8 @@ const GENIE_DIR = fileURLToPath(new URL("..", import.meta.url))
 async function runGenieScript(script, input, args = []) {
   const proc = Bun.spawn({
     cmd: ["python3", `${GENIE_DIR}/router/${script}`, ...args],
+    // `--host codex` below is only a rendering mode; this says who is really asking (advisor.py).
+    env: { ...process.env, GENIE_CALLER: "opencode" },
     stdin: input ? "pipe" : "ignore",
     stdout: "pipe",
     stderr: "pipe",

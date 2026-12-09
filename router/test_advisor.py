@@ -71,6 +71,21 @@ def fresh_env(tag):
             "GENIE_CODEX_BIN": None, "GENIE_CLAUDE_BIN": None}
 
 
+def fake_cli(name):
+    """An executable file named like the CLI, so `on` sees it as installed."""
+    d = os.path.join(TMP, "bin")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, name)
+    with open(path, "w") as fh:
+        fh.write("#!/bin/sh\n")
+    os.chmod(path, 0o755)
+    return path
+
+
+CODEX_BIN, CLAUDE_BIN = fake_cli("codex"), fake_cli("claude")
+MISSING_BIN = os.path.join(TMP, "bin", "not-installed")
+
+
 def enabled(env, kind="codex"):
     os.environ.update(env)
     prefs.save({"advisor": kind}, PF)
@@ -78,7 +93,7 @@ def enabled(env, kind="codex"):
 
 def main():
     # --- resolution: default off, `on` picks the other host's CLI ---
-    with Env(**fresh_env("resolve")):
+    with Env(**dict(fresh_env("resolve"), GENIE_CODEX_BIN=CODEX_BIN, GENIE_CLAUDE_BIN=CLAUDE_BIN)):
         check("default is off", advisor.configured(prefs.load()) == "off")
         prefs.save({"advisor": "on"}, PF)
         check("on+claude host -> codex", advisor.configured(prefs.load(), "claude") == "codex")
@@ -178,8 +193,8 @@ def main():
             for label, plugin_root in (("intro", None), ("mention", "/x" if host == "claude" else None)):
                 seen = []
                 env = fresh_env("e2e-%s-%s" % (host, label))
-                env.update(GENIE_CODEX_BIN="codex", GENIE_CLAUDE_BIN="claude",
-                           CLAUDE_PLUGIN_ROOT=plugin_root)
+                env.update(GENIE_CODEX_BIN=CODEX_BIN, GENIE_CLAUDE_BIN=CLAUDE_BIN,
+                           CLAUDE_PLUGIN_ROOT=plugin_root, GENIE_CALLER=None)
                 with Env(**env):
                     prefs.save({"advisor": "on"}, PF)
                     text = advisor.intro(host) if label == "intro" else advisor.mention()
@@ -202,6 +217,56 @@ def main():
                       got == want)
     finally:
         advisor.subprocess.run = real_run
+    def run_cli(text, seen):
+        """Run the command quoted in `text` the way the model's shell would."""
+        m = re.search(r"`(python3 [^`]+)`", text)
+        if not m:
+            return
+        advisor.subprocess.run = fake_runner(seen=seen)
+        old_stdin, old_stdout = sys.stdin, sys.stdout
+        sys.stdin, sys.stdout = io.StringIO("q"), io.StringIO()
+        try:
+            advisor.main(shlex.split(m.group(1))[1:])
+        finally:
+            sys.stdin, sys.stdout = old_stdin, old_stdout
+            advisor.subprocess.run = real_run
+
+    # --- `on` only ever resolves to a CLI that is installed ---
+    with Env(**dict(fresh_env("only-codex"), GENIE_CODEX_BIN=CODEX_BIN,
+                    GENIE_CLAUDE_BIN=MISSING_BIN, GENIE_CALLER=None)):
+        prefs.save({"advisor": "on"}, PF)
+        check("codex host, claude missing: on resolves to off",
+              advisor.configured(prefs.load(), "codex") == "off")
+        check("codex host, claude missing: no intro", advisor.intro("codex") == "")
+
+    # --- OpenCode renders like codex but is neither CLI: either one may advise ---
+    seen = []
+    env = dict(fresh_env("opencode"), GENIE_CODEX_BIN=CODEX_BIN, GENIE_CLAUDE_BIN=MISSING_BIN)
+    with Env(**dict(env, GENIE_CALLER="opencode")):
+        prefs.save({"advisor": "on"}, PF)
+        text = advisor.intro("codex")  # what the router does for OpenCode
+    check("opencode, only codex installed: intro names codex", "(codex CLI)" in text)
+    check("opencode: command carries --host opencode", "--host opencode" in text)
+    with Env(**dict(env, GENIE_CALLER=None)):  # the model's shell has no GENIE_CALLER
+        run_cli(text, seen)
+        left = advisor.cap_left()
+    got = os.path.basename(str(seen[0]["cmd"][0])) if seen else "nothing"
+    check("opencode, only codex installed: launches codex (got %s)" % got, got == "codex")
+    check("opencode: one slot used for one answer", left == advisor.DAILY_CAP - 1)
+
+    # --- an adviser that is not installed costs no daily slot ---
+    seen = []
+    env = dict(fresh_env("missing"), GENIE_CODEX_BIN=CODEX_BIN, GENIE_CLAUDE_BIN=MISSING_BIN,
+               GENIE_CALLER=None)
+    with Env(**env):
+        prefs.save({"advisor": "claude"}, PF)
+        run_cli(advisor.intro("codex"), seen)
+        left = advisor.cap_left()
+        logged = open(env["GENIE_ADVISOR_LOG"], encoding="utf-8").read() if os.path.exists(env["GENIE_ADVISOR_LOG"]) else ""
+    check("missing adviser: nothing spawned", not seen)
+    check("missing adviser: no slot used", left == advisor.DAILY_CAP)
+    check("missing adviser: logged as not_installed", "not_installed" in logged)
+
     with Env(**fresh_env("e2e-explicit")):
         prefs.save({"advisor": "codex"}, PF)
         check("explicit pick ignores host", "(codex CLI)" in advisor.intro("codex"))

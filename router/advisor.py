@@ -31,7 +31,7 @@ import tempfile
 import time
 
 CHOICES = ("on", "codex", "claude", "off")
-HOSTS = ("claude", "codex")
+HOSTS = ("claude", "codex", "opencode")
 OFF_WORDS = {"off", "0", "none", "disable", "disabled", ""}
 MAX_PROMPT_BYTES = 4096
 MAX_ANSWER_CHARS = 2048
@@ -48,19 +48,36 @@ def raw_choice(data=None):
     return value if value in CHOICES else "off"
 
 
+def caller(host=None):
+    """Who is asking: claude | codex | opencode | None.
+
+    The router's --host is a rendering mode, and OpenCode borrows codex's. Its
+    plugin sets GENIE_CALLER=opencode on the scripts it spawns so that `on`
+    does not rule Codex out for a host that is not Codex."""
+    env = (os.environ.get("GENIE_CALLER") or "").strip().lower()
+    return env if env in HOSTS else host
+
+
+def _installed(kind):
+    name = "GENIE_CLAUDE_BIN" if kind == "claude" else "GENIE_CODEX_BIN"
+    return bool(shutil.which(os.environ.get(name, kind)))
+
+
 def configured(data=None, host=None):
-    """The CLI to call today: codex | claude | off. `on` = not the current host."""
+    """The CLI to call today: codex | claude | off.
+
+    `on` = an installed CLI the caller is not: the other one for claude and
+    codex, either (codex first) for OpenCode or an unknown caller. Nothing
+    suitable installed -> off, so the model is never pointed at a missing CLI."""
     value = raw_choice(data)
     if value != "on":
         return value
-    if host == "claude":
-        return "codex"
-    if host == "codex":
-        return "claude"
-    # Host unknown (plain CLI use): prefer codex when both exist, else claude.
-    if shutil.which(os.environ.get("GENIE_CODEX_BIN", "codex")):
-        return "codex"
-    return "claude" if shutil.which(os.environ.get("GENIE_CLAUDE_BIN", "claude")) else "off"
+    host = caller(host)
+    wanted = {"claude": ("codex",), "codex": ("claude",)}.get(host, ("codex", "claude"))
+    for kind in wanted:
+        if _installed(kind):
+            return kind
+    return "off"
 
 
 def command_for(kind):
@@ -203,6 +220,10 @@ def consult(prompt, kind=None, cwd=None, timeout=None, runner=None, host=None):
     if prompt_bytes > MAX_PROMPT_BYTES:
         log_consult(kind, 0, prompt_bytes, False, "prompt_over_4kib")
         return ""
+    if runner is None and not _installed(kind):
+        # an explicit `!advisor claude` without claude: do not spend a slot on it
+        log_consult(kind, 0, prompt_bytes, False, "not_installed")
+        return ""
     if not cap_take():
         log_consult(kind, 0, prompt_bytes, False, "daily_cap")
         return ""
@@ -278,7 +299,7 @@ def mention(host=None):
         data = _prefs.load()
     except Exception:
         data = {}
-    host = host or _hook_host()
+    host = caller(host or _hook_host())
     kind = configured(data, host)
     if kind == "off":
         return ""
@@ -289,6 +310,7 @@ def mention(host=None):
 
 def intro(host=None):
     """The standing one-line instruction the router injects once per session."""
+    host = caller(host)
     kind = configured(_safe_prefs(), host)
     if kind == "off":
         return ""

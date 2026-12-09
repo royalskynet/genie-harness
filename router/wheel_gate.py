@@ -80,6 +80,7 @@ ADD_FILE = re.compile(r"^\*\*\* Add File: *(.+?) *$", re.M)
 # `cat > path <<EOF` / `tee path <<EOF`: a heredoc written to a file is a new
 # file by another name. A plain redirect without a heredoc is usually a log.
 HEREDOC = re.compile(r"<<-?\s*['\"]?\w")
+SEGMENT = re.compile(r";|&&|\|\||\$\(|`")
 REDIRECT = re.compile(r"(?:(?<![0-9&>])>(?![>&])|\btee\s+(?:-a\s+)?)\s*['\"]?([^\s'\";|&<>]+)")
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*$|[^/]*[._]test\.[^/]*$)")
 REASON_FIRST = (
@@ -278,9 +279,13 @@ def new_paths(tool_name, tool_input):
     if tool_name == "Bash":
         # only the line that opens the heredoc: its body is data (a commit
         # message with <a@b.com> is not a redirect)
+        # and only the command segment holding the `<<`: a `>log` earlier on
+        # the same line (`node t >x.log; git commit -m "$(cat <<EOF`) is not
+        # the heredoc's target. `|` is not a split point: `cat <<EOF | tee f`.
         cmd = str(tool_input.get("command") or "")
         return [p for line in cmd.splitlines() if HEREDOC.search(line)
-                for p in REDIRECT.findall(line)]
+                for seg in SEGMENT.split(line) if HEREDOC.search(seg)
+                for p in REDIRECT.findall(seg)]
     if tool_name == "apply_patch" or tool_name.endswith("apply_patch"):
         return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []

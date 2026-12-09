@@ -48,6 +48,21 @@ import time
 
 from overlap import registry_cli
 
+try:
+    import advisor as _advisor
+except Exception:
+    _advisor = None
+
+
+def _advisor_note():
+    """Space-prefixed adviser mention for deny reasons; "" when off or broken."""
+    try:
+        note = _advisor.mention() if _advisor else ""
+    except Exception:
+        note = ""
+    return (" " + note) if note else ""
+
+
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 STALE_SECONDS = 6 * 3600
 MAX_DENIES = 2
@@ -348,7 +363,7 @@ def hook(raw):
         if not fresh(seen_path(session_id)):
             glog("not_gated", session_id, tool_name)
             return ""  # cannot remember the block -> do not block
-        out = deny(REASON_FIRST.format(lookup=lookup_instruction()))
+        out = deny(REASON_FIRST.format(lookup=lookup_instruction()) + _advisor_note())
         glog("deny", session_id, tool_name)
         return out
     if time.time() - mtime > STALE_SECONDS:
@@ -369,7 +384,7 @@ def hook(raw):
         glog("not_gated", session_id, tool_name)
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
-    out = deny(REASON.format(lookup=lookup_instruction()))
+    out = deny(REASON.format(lookup=lookup_instruction()) + _advisor_note())
     glog("deny", session_id, tool_name)
     return out
 

@@ -153,7 +153,7 @@ if os.path.exists(path):
         data = json.load(f)
 # Scripts older versions registered that no longer exist (prefs_hook.py folded
 # into genie_router.py). Drop them, or Codex runs a missing file every prompt.
-RETIRED = ("prefs_hook.py",)
+RETIRED = ("prefs_hook.py", "focus_gate.py")
 for _lst in data.get("hooks", {}).values():
     for _e in _lst:
         _keep = [hh for hh in _e.get("hooks", [])

@@ -144,7 +144,8 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 - **核對來源**：用 `GENIE_CLAIM_GATE=1 claude` 啟動。收尾回覆的網址要出現在這一輪的工具輸出或你的訊息裡；commit 可用這輪證據或本機 Git 核對，檔案路徑則查本機。這不是內容審核，也不會連網查網址。
 - **限制篇幅**：啟動時可設 `GENIE_REPLY_MAX_CHARS`（字元）、`GENIE_REPLY_MAX_LINES`（行）或 `GENIE_REPLY_MAX_LIST_ITEMS`（Markdown 列表項目），例如 `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`。每項獨立，沒設或填 0 就不限制；字元數含空白與標記。原本的語氣抽查不變。
 - 前兩項預設關閉，不呼叫模型；有疑點或超出上限時，請 Claude 重寫一次，不會反覆攔截。查證工具出錯則放行。
-- **避免偏題**：需要時用 Claude Code 原生的 [`/goal`](https://code.claude.com/docs/en/goal)，例如 `/goal 只修登入逾時，測試過後停止`。只對這個工作階段生效，由另一個模型檢查是否達成你指定的目標，會占用模型用量。Genie 不會自行開啟，也未替 Codex 或 OpenCode 接上第二模型。
+- **Genie-advisor（預設關閉）**：借鏡 Claude Code 的 advisor。打 `!advisor on` 開啟（自動選另一家 CLI 當顧問），`!advisor codex` 或 `!advisor claude` 指定，`!advisor off` 關閉；`python3 router/prefs.py set advisor <值>` 等效。開啟後，模型在會改變做法的選擇前、同一錯誤重複時、或交付前有疑問時，可以自己把問題送給顧問——連敗閘與輪子閘介入時也會附上調用方式。顧問的回答是參考意見，不是裁決。每筆諮詢有記錄：`python3 router/prefs.py advisor usage` 看當日次數與用量（`~/.genie/advisor.jsonl`，不含內容）。防超支：問題上限 4 KiB、回答截斷 2 KiB、每次 30 秒、全機每日 3 次兩家共用。關閉時介面與閘門訊息完全不提顧問，也不會有任何呼叫。
+- **避免偏題**：需要時用 Claude Code 原生的 [`/goal`](https://code.claude.com/docs/en/goal)，例如 `/goal 只修登入逾時，測試過後停止`。只對這個工作階段生效，由另一個模型檢查是否達成你指定的目標，會占用模型用量。Genie 不會自行開啟。
 
 ### 跟其他套件撞功能
 
@@ -432,7 +433,8 @@ The one exception: handing `guard` to another command guard that is actually ins
 - **Check references**: start with `GENIE_CLAIM_GATE=1 claude`. URLs must appear in this turn's successful tool results or your message. Commit hashes can also be checked against local Git, and file paths are checked on disk. This does not check what a source says or fetch any URLs.
 - **Limit length**: set `GENIE_REPLY_MAX_CHARS`, `GENIE_REPLY_MAX_LINES`, or `GENIE_REPLY_MAX_LIST_ITEMS` (Markdown items) at launch, e.g. `GENIE_REPLY_MAX_CHARS=220 GENIE_REPLY_MAX_LINES=6 claude`. Each limit is independent; unset or 0 means unlimited. Characters include whitespace and markup. The existing tone check is unchanged.
 - Both checks default to off and call no model. They ask for one revision on a finding, not repeatedly. A verification error does not block the reply.
-- **Stay on target**: use Claude Code's built-in [`/goal`](https://code.claude.com/docs/en/goal) when needed, e.g. `/goal fix only the login timeout and stop after testing`. It's session-scoped and uses a second model to check the goal you set, so it consumes model usage. Genie doesn't enable it automatically or add a second model to Codex or OpenCode.
+- **Genie-advisor (off by default)**: borrowed from Claude Code's advisor. Type `!advisor on` to enable (picks the other CLI as the adviser), `!advisor codex` or `!advisor claude` to choose, `!advisor off` to disable; `python3 router/prefs.py set advisor <value>` does the same. Once enabled, the model can consult the adviser before committing to an approach, when an error recurs, or when a doubt would change the delivery — the fail-streak and wheel gates surface how at exactly those moments. Answers are advice to weigh, not verdicts. Every consultation is logged: `python3 router/prefs.py advisor usage` shows today's count and size (`~/.genie/advisor.jsonl`, metadata only). Spend guards: prompts capped at 4 KiB, answers truncated to 2 KiB, 30s per call, at most 3 consultations per machine per day shared across both hosts. While off, nothing mentions the adviser and no call can happen.
+- **Stay on target**: use Claude Code's built-in [`/goal`](https://code.claude.com/docs/en/goal) when needed, e.g. `/goal fix only the login timeout and stop after testing`. It's session-scoped and uses a second model to check the goal you set, so it consumes model usage. Genie doesn't enable it automatically.
 
 ### Overlapping tools
 

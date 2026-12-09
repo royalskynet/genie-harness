@@ -200,7 +200,7 @@ def test_skills_wellformed(fails):
             fails.append("D2: skill %s has a description too short to route on" % name)
 
 
-def test_agents_points_at_real_skills(fails):
+def test_agents_points_at_real_skills(fails, notes):
     body = read(os.path.join(ROOT, "AGENTS.md"))
     skills_dir = os.path.join(ROOT, "skills")
     have = set(os.listdir(skills_dir)) if os.path.isdir(skills_dir) else set()

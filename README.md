@@ -261,7 +261,7 @@ router/
   test_*.py                15 支自檢，全部要 PASS
   setup_model.py           一次性：下載模型 → 修剪詞表 → int8
 skills/
-  genie-code/              範圍清楚的改動：講假設→逐步驗收→交付前看差異
+  genie-code/              寫碼總則：查證做法→最小改動→可重跑驗收→差異回報
   genie-explain/           聽不懂：只重講卡住的點，詞全部註解，比喻 ≤3 句
   genie-fix/               壞了：重現→根因→同類掃描→根治＋回歸檢查→驗收
   genie-execute/           可逆的一口氣做完，停在不可逆那步前面
@@ -549,7 +549,7 @@ router/
   test_*.py                15 self-checks, all must PASS
   setup_model.py           one-time: download model → trim vocab → int8
 skills/
-  genie-code/              scoped changes: state assumptions → verify each step → diff review before delivery
+  genie-code/              coding baseline: verify approach → minimal change → rerunnable checks → diff report
   genie-explain/           lost: re-explain only the stuck point, every term glossed, analogy ≤3 sentences
   genie-fix/               broken: reproduce → root cause → same-pattern sweep → fix + regression check → verify
   genie-execute/           do the reversible steps in one go, stop before the irreversible one

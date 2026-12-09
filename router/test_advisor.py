@@ -165,6 +165,47 @@ def main():
         check("mention present when on", "advisor.py" in advisor.mention())
         check("intro is advice not verdict", "colleague" in advisor.intro())
 
+    # --- the generated command reaches the adviser it names (both CLIs present) ---
+    # `!advisor on` names "the other CLI". The pipe command the model is told to
+    # run must carry the host, or the bare CLI falls back to codex-first and a
+    # Codex session ends up consulting Codex while the intro says Claude.
+    import io
+    import re
+    import shlex
+    real_run = advisor.subprocess.run
+    try:
+        for host, want in (("claude", "codex"), ("codex", "claude")):
+            for label, plugin_root in (("intro", None), ("mention", "/x" if host == "claude" else None)):
+                seen = []
+                env = fresh_env("e2e-%s-%s" % (host, label))
+                env.update(GENIE_CODEX_BIN="codex", GENIE_CLAUDE_BIN="claude",
+                           CLAUDE_PLUGIN_ROOT=plugin_root)
+                with Env(**env):
+                    prefs.save({"advisor": "on"}, PF)
+                    text = advisor.intro(host) if label == "intro" else advisor.mention()
+                    m = re.search(r"`(python3 [^`]+)`", text)
+                    check("%s on %s: command present" % (label, host), bool(m))
+                    check("%s on %s: names %s" % (label, host, want), "(%s CLI)" % want in text)
+                    if not m:
+                        continue
+                    advisor.subprocess.run = fake_runner(seen=seen)
+                    old_stdin, old_stdout = sys.stdin, sys.stdout
+                    sys.stdin, sys.stdout = io.StringIO("q"), io.StringIO()
+                    try:
+                        # argv as the shell would build it: [advisor.py, --host, <host>]
+                        advisor.main(shlex.split(m.group(1))[1:])
+                    finally:
+                        sys.stdin, sys.stdout = old_stdin, old_stdout
+                        advisor.subprocess.run = real_run
+                got = os.path.basename(str(seen[0]["cmd"][0])) if seen else "nothing"
+                check("%s on %s: command launches %s (got %s)" % (label, host, want, got),
+                      got == want)
+    finally:
+        advisor.subprocess.run = real_run
+    with Env(**fresh_env("e2e-explicit")):
+        prefs.save({"advisor": "codex"}, PF)
+        check("explicit pick ignores host", "(codex CLI)" in advisor.intro("codex"))
+
     # --- router injection: once per session, none when off, re-shown on the enable turn ---
     import genie_router
     with Env(**fresh_env("router")):

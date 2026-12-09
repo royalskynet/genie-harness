@@ -18,7 +18,9 @@ Config: prefs.json `advisor` = on | codex | claude | off (default off). `on`
 picks the CLI the current host is not. There is no env override by design:
 `!advisor off` in chat must be enough to stop every future call.
 
-CLI use (how the model consults):  echo "question and key facts" | python3 router/advisor.py
+CLI use (how the model consults):  echo "question and key facts" | python3 router/advisor.py --host <claude|codex>
+`--host` names the CLI the caller is running in, so `on` resolves to the other
+one. intro() and mention() print the command with it already filled in.
 """
 import json
 import os
@@ -29,6 +31,7 @@ import tempfile
 import time
 
 CHOICES = ("on", "codex", "claude", "off")
+HOSTS = ("claude", "codex")
 OFF_WORDS = {"off", "0", "none", "disable", "disabled", ""}
 MAX_PROMPT_BYTES = 4096
 MAX_ANSWER_CHARS = 2048
@@ -244,6 +247,24 @@ def consult(prompt, kind=None, cwd=None, timeout=None, runner=None, host=None):
     return text[:MAX_ANSWER_CHARS]
 
 
+def _hook_host():
+    """The host a gate hook is running in. Gates get no --host argument, but
+    Claude Code sets CLAUDE_PLUGIN_ROOT for plugin hooks (overlap.on_claude);
+    the only other host that registers these gates is Codex."""
+    try:
+        import overlap
+        return "claude" if overlap.on_claude() else "codex"
+    except Exception:
+        return None
+
+
+def _pipe_command(host):
+    """The command the model is told to run. It carries the host, so the CLI
+    resolves `on` to the same adviser the sentence around it names."""
+    cmd = 'python3 "%s"' % os.path.abspath(__file__)
+    return cmd + (" --host %s" % host if host in HOSTS else "")
+
+
 def mention(host=None):
     """One-line how-to-consult sentence for gate messages; "" when the feature is off.
 
@@ -257,13 +278,13 @@ def mention(host=None):
         data = _prefs.load()
     except Exception:
         data = {}
+    host = host or _hook_host()
     kind = configured(data, host)
     if kind == "off":
         return ""
-    path = os.path.abspath(__file__)
     return ("A second-opinion adviser (%s CLI) is available: pipe the question and the key "
-            "facts into `python3 \"%s\"` -- read-only, one shot -- and weigh its answer "
-            "like a colleague's, not an order." % (kind, path))
+            "facts into `%s` -- read-only, one shot -- and weigh its answer "
+            "like a colleague's, not an order." % (kind, _pipe_command(host)))
 
 
 def intro(host=None):
@@ -271,12 +292,11 @@ def intro(host=None):
     kind = configured(_safe_prefs(), host)
     if kind == "off":
         return ""
-    path = os.path.abspath(__file__)
     return ("genie-advisor is on (%s CLI). When a choice would change the approach, an error "
             "repeats, or a doubt would change the delivery, pipe one question and the key "
-            "facts into `python3 \"%s\"` and weigh the answer like a colleague's, not an "
+            "facts into `%s` and weigh the answer like a colleague's, not an "
             "order. Leave out secrets and the full conversation; at most a few consultations "
-            "a day." % (kind, path))
+            "a day." % (kind, _pipe_command(host)))
 
 
 def _safe_prefs():
@@ -319,8 +339,14 @@ def parse_verdict(text):
 
 
 def main(argv):
-    prompt = " ".join(argv[1:]) if len(argv) > 1 else sys.stdin.read()
-    sys.stdout.write(consult(prompt))
+    args = list(argv[1:])
+    host = None
+    if args[:1] == ["--host"] and len(args) > 1:
+        host, args = args[1].strip().lower(), args[2:]
+        if host not in HOSTS:
+            host = None
+    prompt = " ".join(args) if args else sys.stdin.read()
+    sys.stdout.write(consult(prompt, host=host))
     return 0
 
 

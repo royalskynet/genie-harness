@@ -95,6 +95,32 @@ def _prefs_refresh_due(data):
     return count % n == 0
 
 
+def _advisor_intro_once(data, res, host):
+    """The genie-advisor instruction line, once per enabled session.
+
+    Off by default: no line, ever, until the user turns it on. The marker turn
+    always re-introduces (an enable or a switch should be visible), otherwise
+    one line per session, flagged in the state dir. Fails open to silence."""
+    try:
+        sys.path.insert(0, HERE)
+        import advisor
+        kind = advisor.configured({"advisor": res.get("advisor", "off")}, host)
+        if kind == "off":
+            return ""
+        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or "")) or "unknown"
+        state = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
+        flag = os.path.join(state, "advisor-introduced-%s" % sid)
+        turned_this_message = any("advisor ->" in n for n in res.get("changes", []))
+        if not turned_this_message and os.path.exists(flag):
+            return ""
+        os.makedirs(state, exist_ok=True)
+        with open(flag, "w") as fh:
+            fh.write(kind)
+        return advisor.intro(host)
+    except Exception:
+        return ""
+
+
 def _check_long_session(data):
     """Check if session has run long enough to warrant a reminder.
     Returns reminder string or None.
@@ -854,6 +880,9 @@ def hook(raw, host="codex"):
         if do_line:
             lines.append(do_line)
         arm_wheel_gate(data, intent, order, ext_log, res, host)
+        adv_line = _advisor_intro_once(data, res, host)
+        if adv_line:
+            lines.append(adv_line)
         # Claude gets the static prefs once from SessionStart; Codex has no such hook.
         due = host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)

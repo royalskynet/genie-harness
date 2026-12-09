@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## 0.6.0 — 2026-12-09
+
+- 新增 Genie-advisor（預設關閉）：借鏡 Claude Code 的 advisor，並照其社群抱怨修正三點——不重送整份對話（問題上限 4 KiB、回答 2 KiB）、花費可見（每筆諮詢一行 metadata 到 `~/.genie/advisor.jsonl`，`python3 router/prefs.py advisor usage` 查當日）、防迴圈（全機每日 3 次兩家宿主共用、顧問子程序不能再諮詢）。`!advisor on` 開啟（自動選另一家 CLI），`!advisor codex|claude` 指定，`!advisor off` 關閉。開啟後每個 session 注入一次操作說明；連敗閘與輪子閘介入時附上調用方式，模型自己決定要不要問。Windows 上兩家 CLI 的 npm `.CMD` shim 需要完整路徑才能起子程序；stdin 一律 UTF-8 bytes，cp950 環境不再被 codex 拒收。 · New Genie-advisor (off by default), borrowing Claude Code's advisor pattern with three fixes informed by its community complaints: no full-transcript re-reads (prompts capped at 4 KiB, answers at 2 KiB), visible spend (one metadata line per consult in `~/.genie/advisor.jsonl`, `python3 router/prefs.py advisor usage`), and loop guards (3 consults per machine per day across both hosts, the adviser's own child cannot consult). `!advisor on` enables with the other host's CLI, `!advisor codex|claude` picks one, `!advisor off` stops everything. Enabled sessions get the how-to line once; the fail-streak and wheel gates surface it again exactly when a second opinion pays. On Windows both CLIs are npm `.CMD` shims that need full paths to spawn; stdin is always UTF-8 bytes so cp950 locales no longer get prompts rejected.
+
 ## 0.5.9 — 2026-11-11
 
 - 常駐載入瘦身：prefs 砍掉和 AGENTS.md 重複的三句（停手規則、research 提示、「使用者不會打指令」），開場那份從 1562 降到 1166 bytes；Claude Code 上單則訊息只動一個開關時不再重送整段常駐規則；定期重送從每 12 則改成每 24 則（`GENIE_PREFS_REFRESH=<N>` 照舊可調）。停手規則現在只在 AGENTS.md，原句獨有的兩個子句（猜錯要整個重來也先問、問題一次問完）一併搬過去。 · Slimmer standing context: prefs drops three lines AGENTS.md already says (the stop rule, the research hint, "they cannot type commands"), 1562 -> 1166 bytes at session start; on Claude Code a message that flips one block no longer re-sends the whole always-on line; the periodic refresh goes from every 12th to every 24th prompt (`GENIE_PREFS_REFRESH=<N>` still tunes it). The stop rule now lives only in AGENTS.md, with its two extra clauses moved there (#52, #53).

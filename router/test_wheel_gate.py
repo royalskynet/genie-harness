@@ -117,6 +117,8 @@ def main():
               not armed_denies("hd_old", "Bash", {"command": "cat > already.py <<EOF\nx\nEOF"}, td))
         check("'>' inside a heredoc body must not block",
               not armed_denies("hd_body", "Bash", {"command": "git commit -F - <<'EOF'\nfix\n\nCo-Authored-By: X <x@y.com>\nEOF"}, td))
+        check("log redirect sharing a line with a commit heredoc must not block",
+              not armed_denies("hd_log", "Bash", {"command": "node t >%s 2>&1; git commit -q -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"" % new_file}))
         check("plain redirect (no heredoc) must not block",
               not armed_denies("redir", "Bash", {"command": "echo x > %s 2>&1" % new_file}))
         check("new test file must not block",

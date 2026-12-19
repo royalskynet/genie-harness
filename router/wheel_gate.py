@@ -330,9 +330,6 @@ def hook(raw):
         _diagnostic('wheel_gate', 'hook', _error)
         glog("not_gated")
         return ""
-    if not wheel_available():
-        glog("not_gated")
-        return ""
     if not isinstance(data, dict):
         glog("not_gated")
         return ""
@@ -343,6 +340,9 @@ def hook(raw):
     session_id = data.get("session_id")
 
     cwd = str(data.get("cwd") or "")
+    if not wheel_available(cwd=cwd):
+        glog("not_gated")
+        return ""
     if ran_wheel(tool_name, tool_input, cwd):
         glog("pass_after_lookup", session_id, tool_name)
         clear_gate(session_id)

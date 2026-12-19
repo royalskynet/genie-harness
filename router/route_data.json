@@ -1,5 +1,6 @@
 {
  "assumptions": "After acting, end with a short ASSUMPTIONS list on the last line.",
+ "teach_me_no_examples": "answer directly at their level, no examples or analogies; check they understood.",
  "do": {
   "build_request": "use {wheel} Quick first: find what already does this. Give 1-3 real options, never pad; recommend one and wait for go-ahead.",
   "research_needed": "use {wheel} first: check official docs, community consensus and mature repos before answering.",
@@ -20,7 +21,7 @@
   "research_needed": "answer from official docs and say how current your source is.",
   "execute_request": "use {genie-execute}: do every reversible step in one go; stop before an irreversible one.",
   "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify with real output.",
-  "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
+  "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings.",
   "degraded": "the intent router could not classify this message (model unavailable). Judge it yourself; if it is irreversible, confirm first."
  },
  "fixindex_first": " Before anything else run `fixindex find \"<exact error>\"` (their fix log); follow a matching entry. After the fix, record it with `fixindex fi`.",

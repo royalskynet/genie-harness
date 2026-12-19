@@ -477,6 +477,7 @@ LOCAL_TOOL_LEVELS = ("advanced", "expert")
 LOCAL_TOOLS = ROUTE_DATA["local_tools"]
 # The user turned research off or no wheel is installed: same dispatch, no prior-art search.
 DO_NO_WHEEL = ROUTE_DATA["do_no_wheel"]
+TEACH_ME_NO_EXAMPLES = ROUTE_DATA["teach_me_no_examples"]
 
 
 FIXINDEX_FIRST = ROUTE_DATA["fixindex_first"]
@@ -495,7 +496,7 @@ NOT_USER_TURN = re.compile(
     r"|\[(?:Artifact comment sent to Claude|Request interrupted)\b)", re.I)
 
 
-def wheel_ref(res, host):
+def wheel_ref(res, host, cwd=None):
     """Who looks for prior art this turn, or "" when nobody does."""
     handed = res.get("handed_off", {})
     if handed.get("research"):
@@ -505,7 +506,7 @@ def wheel_ref(res, host):
     try:
         sys.path.insert(0, HERE)
         import overlap
-        if not overlap.wheel_available():
+        if not overlap.wheel_available(cwd=cwd):
             return ""
     except Exception:
         return ""
@@ -585,22 +586,26 @@ def update_cmd(host):
             % (d, d, d))
 
 
-def dispatch(intent, res, host="codex"):
+def dispatch(intent, res, host="codex", cwd=None):
     """-> the `DO:` line. `res` is prefs.resolve(); research off or handed to
     another tool changes who looks for prior art, never whether we ask first."""
     ref = SKILL_REF.get(host, SKILL_REF["codex"])
     do = DO.get(intent, DO["clear_request"])
     blocks, handed = res.get("blocks", {}), res.get("handed_off", {})
-    # prefs.BUILD saw "about to build" even though the label is something else
-    if intent not in WHEEL_INTENTS + ("risky_action", "continue") and \
+    wheel = wheel_ref(res, host, cwd)
+    # prefs.BUILD saw "about to build" even though the label is something else.
+    # The build override depends on a prior-art tool existing; without one the
+    # original intent keeps its own dispatch.
+    if wheel and intent not in WHEEL_INTENTS + ("risky_action", "continue") and \
             blocks.get("research") == "on" and "research" in res.get("turn_overrides", {}):
         if intent == "ambiguous_request":
             do += " Use Quick for that check."
         else:
             do = DO["build_request"]
-    wheel = wheel_ref(res, host)
     if not wheel:
         do = DO_NO_WHEEL.get(intent, do)
+    if intent == "teach_me" and blocks.get("examples") == "off" and do == DO["teach_me"]:
+        do = TEACH_ME_NO_EXAMPLES
     names = ("genie-execute", "genie-explain", "genie-terms", "genie-fix")
     line = "DO: " + do.format(wheel=wheel, update=update_cmd(host),
                               host_name=HOST_NAME.get(host, host),
@@ -789,9 +794,9 @@ def hook(raw, host="codex"):
         confusion_words = INTENTS["intents"]["user_confused"].get("keywords", [])
         if intent == "user_confused" or any(re.search(kw, text.lower()) for kw in confusion_words):
             res["explain_level"] = True
-        do_line = dispatch(do_intent, res, host) if order else ""
+        do_line = dispatch(do_intent, res, host, data.get("cwd")) if order else ""
         if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
-            ref = wheel_ref(res, host)
+            ref = wheel_ref(res, host, data.get("cwd"))
             if ref:
                 do_line = LOW_WHEEL_DO % ref
         if assumptions:
@@ -812,7 +817,7 @@ def hook(raw, host="codex"):
     except Exception as e:  # prefs broken: still route
         sys.stderr.write("genie-router: prefs unavailable (%s)\n" % e)
         if order:
-            lines.append(dispatch(do_intent, {}, host) + (" " + ASSUMPTIONS if assumptions else ""))
+            lines.append(dispatch(do_intent, {}, host, data.get("cwd")) + (" " + ASSUMPTIONS if assumptions else ""))
         elif assumptions:
             lines.append("DO: " + ASSUMPTIONS)
 

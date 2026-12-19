@@ -582,8 +582,64 @@ def test_do_names_one_skill(fails):
     if "genie-explain" not in on or "genie-terms" in on:
         fails.append("teach_me does not name exactly its primary skill: %r" % on)
     off = r.dispatch("teach_me", {"blocks": {"terms": "off", "examples": "off"}}, "claude")
-    if "genie-explain" not in off:
-        fails.append("teach_me blocks off lost the teaching skill: %r" % off)
+    if "genie-explain" in off or "no examples or analogies" not in off:
+        fails.append("teach_me examples=off still orders examples: %r" % off)
+
+
+def test_missing_wheel_never_leaves_a_placeholder(fails):
+    """Without any wheel install, dispatch must either name the original teach
+    action or use the no-wheel wording -- never `use  Quick` or `use .`."""
+    import subprocess
+    with tempfile.TemporaryDirectory() as td:
+        home = os.path.join(td, "home")
+        state = os.path.join(td, "state")
+        prefs_path = os.path.join(td, "prefs.json")
+        os.makedirs(home)
+        env = dict(os.environ, HOME=home, GENIE_PREFS=prefs_path,
+                   GENIE_STATE_DIR=state, GENIE_ROUTE_EXT="0",
+                   GENIE_WHEEL_UPSTREAM=os.path.join(td, "nowhere"),
+                   CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"),
+                   CODEX_HOME=os.path.join(home, ".codex"))
+        script = os.path.join(HERE, "genie_router.py")
+
+        def hook_ctx(prompt, cwd=""):
+            payload = {"prompt": prompt, "session_id": "missing-wheel", "cwd": cwd or td}
+            p = subprocess.run([sys.executable, script, "--host", "codex"],
+                               input=json.dumps(payload, ensure_ascii=False),
+                               capture_output=True, text=True, env=env, timeout=30)
+            if p.returncode != 0:
+                fails.append("missing-wheel hook rc=%d: %r" % (p.returncode, p.stderr[-160:]))
+                return ""
+            try:
+                return json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+            except Exception:
+                return ""
+
+        ambiguous = hook_ctx("幫我做一個網站")
+        if "use ." in ambiguous or "use  Quick" in ambiguous or "{wheel}" in ambiguous:
+            fails.append("missing wheel leaves malformed ambiguous dispatch: %r" % ambiguous[:220])
+        teach = hook_ctx("教我怎麼寫一個程式")
+        if "use  Quick" in teach or "$genie-explain" not in teach:
+            fails.append("missing wheel turns a teach question into a broken build order: %r" % teach[:220])
+        no_examples = hook_ctx("什麼是 hook，不用比喻")
+        if "$genie-explain" in no_examples or "no examples or analogies" not in no_examples:
+            fails.append("examples=off conflicts with the teach dispatch: %r" % no_examples[:260])
+
+        with open(prefs_path, "w", encoding="utf-8") as fh:
+            json.dump({"level": "beginner", "blocks": {"research": "off"}}, fh)
+        off = hook_ctx("幫我做一個網站")
+        if "wheel" in off or "Once clear, use" in off:
+            fails.append("research off still asks for prior art: %r" % off[:220])
+
+        with open(prefs_path, "w", encoding="utf-8") as fh:
+            json.dump({"level": "beginner", "blocks": {}}, fh)
+        project = os.path.join(td, "project")
+        os.makedirs(os.path.join(project, ".claude", "skills", "wheel"))
+        open(os.path.join(project, ".claude", "skills", "wheel", "SKILL.md"), "w").close()
+        local = hook_ctx("幫我做一個網站", project)
+        if "$wheel" not in local:
+            fails.append("project-local wheel is not visible to the router: %r" % local[:220])
+
 
 def test_bad_envelope_is_not_a_prompt(fails):
     """stdin on the hook path is always the host's JSON. An unparseable payload
@@ -922,6 +978,7 @@ def main():
     test_wheel_asks_are_sure(fails)
     test_embedding_fix_is_a_guess(fails)
     test_do_names_one_skill(fails)
+    test_missing_wheel_never_leaves_a_placeholder(fails)
     test_secret_detection(fails)
     test_long_session_reminder(fails)
     test_prefs_refresh(fails)

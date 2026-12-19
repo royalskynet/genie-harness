@@ -231,6 +231,18 @@ def main():
                      {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere")})
         check("wheel absent: armed gate exits silently", res is None)
 
+        # ── project-local wheel counts for the hook cwd ──
+        project = os.path.join(td, "project-wheel")
+        os.makedirs(os.path.join(project, ".claude", "skills", "wheel"))
+        open(os.path.join(project, ".claude", "skills", "wheel", "SKILL.md"), "w").close()
+        state = os.path.join(td, "s_project_wheel")
+        arm(state)
+        payload = call("Write", {"file_path": new_file})
+        payload["cwd"] = project
+        res, _ = run(payload, state,
+                     {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere")})
+        check("project-local wheel arms the gate", denied(res))
+
         # ── kill switch ──
         state = os.path.join(td, "s_off")
         arm(state)

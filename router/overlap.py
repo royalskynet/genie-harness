@@ -47,25 +47,8 @@ NOTIFY = ("route", "done")
 
 # Who should go quiet here. Picking an owner is small and reversible, so that is
 # all a user is ever asked for; folding another tool's rules into Genie is a
-# checkout workflow (read both sets, keep the difference, ship the skill) and
-# belongs upstream, not in an injected instruction.
-RECOMMEND = {
-    "guard": "suggest Genie keeps the floor and {other} keeps whatever it covers beyond "
-             "it; if only one may speak, prefer the one with more rules, and say which "
-             "checks the other one had",
-    "research": "suggest Genie ($wheel is wired to the level and to build detection), "
-                "unless {other} is a workflow the user already relies on",
-    "style": "suggest Genie, with {other}'s sharper rules folded into $genie-humanizer; "
-             "hand over only if {other} is doing something Genie's levels cannot express",
-}
-
-# What to say for a NOTIFY overlap: no question, no owner, nothing to turn off.
-COEXIST = {
-    "route": "Genie names what the turn needs, {other} may point at a tool or a level. "
-             "Follow both; they answer different questions",
-    "done": "both ask for evidence before finishing. Genie's is mechanical (files changed, "
-            "nothing run); {other} may judge the wording. Keep both",
-}
+# checkout workflow and belongs upstream, not in an injected instruction.
+# COEXIST means no question, no owner, and nothing to turn off.
 
 # Which hook event can actually do the job: only PreToolUse blocks a command,
 # only UserPromptSubmit sees the message before the reply, only Stop sees the end.

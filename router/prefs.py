@@ -67,15 +67,9 @@ BLOCK_HINT = PREFS_DATA["block_hint"]
 
 BLOCKS = tuple(LEVEL_DEFAULTS["beginner"].keys())
 
-# When an `auto`/`on` block should fire. Only blocks that are not off are sent,
-# so an expert with terms/examples off pays for none of them; AGENTS.md used to
-# carry the whole table for every user. confirm/humanize are covered by AGENTS.md
-# (the four stop cases and reply rules), research by AGENTS.md ("先想"), so they have no hint.
-BLOCK_HINT = {
-    "terms": "terms: gloss a word only if asked or it will come up again, one per reply ($genie-terms)",
-    "examples": "examples: one concrete example only when the abstract version does not land ($genie-explain)",
-    "steps": "steps: show the path first for multi-step work ($genie-execute)",
-}
+# Only blocks that are not off are sent, so an expert with terms/examples off
+# pays for none of them. confirm/humanize are covered by AGENTS.md (the four stop
+# cases and reply rules), research by AGENTS.md ("先想"), so they have no hint.
 
 # --- parsers ---------------------------------------------------------------
 

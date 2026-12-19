@@ -29,28 +29,15 @@ import sys
 
 GENIE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# job -> what it means, in one line (shown to the user when asking)
-# One entry per standing Genie capability, so an overlap anywhere gets surfaced:
-# guard = PreToolUse, route = UserPromptSubmit, done = Stop, research/style = skills.
-CAPS = {
-    "guard": "block catastrophic commands (rm -rf ~, force push to main, drop table)",
-    "research": "look for an existing tool before building ($wheel)",
-    "style": "tone and depth of replies (level, glossary, analogies)",
-    "route": "read each message and tell the assistant what this turn needs",
-    "done": "ask for real output before a task is called finished",
-}
-
-SIGNATURES = {
-    "guard": re.compile(r"\bdcg\b|destructive[-_ ]?command|safety[-_]?net|dangerous|"
-                        r"guardrail|\w*guard\w*", re.I),
-    "research": re.compile(r"\w*wheel\w*|prior[-_]?art|dont[-_]?reinvent|deja[-_]?vu|"
-                           r"reinvent", re.I),
-    # ponytail-review/audit/debt/help are one-shot reports, not a tone or depth mode.
-    "style": re.compile(r"caveman|terse|output[-_]?style|ponytail(?![-_]?(review|audit|debt|help))|"
-                        r"\basd\b|asd[-_]style", re.I),
-    "route": re.compile(r"\w*rout\w*|\bintent\b|classif|triage|preclassif", re.I),
-    "done": re.compile(r"\w*gate\w*|done[-_]?check|complet|\bclaim\b|stop[-_]?hook", re.I),
-}
+# Static capability descriptions, name signatures, advice, and companion text
+# are data; scan() and ownership logic stay in Python.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlap_data.json"),
+          encoding="utf-8") as _data_file:
+    OVERLAP_DATA = json.load(_data_file)
+CAPS = OVERLAP_DATA["caps"]
+SIGNATURES = {k: re.compile(v, re.I) for k, v in OVERLAP_DATA["signatures"].items()}
+RECOMMEND = OVERLAP_DATA["recommend"]
+COEXIST = OVERLAP_DATA["coexist"]
 
 # Two kinds of overlap. ARBITRATE: both tools act on the same turn and fight, so
 # one has to own it. NOTIFY: they stack without fighting (a second opinion costs
@@ -290,19 +277,7 @@ def duplicates(dirs=None):
 
 # Tools Genie works better next to but never installs: a new device should not
 # inherit one person's setup. Suggested once, on the first run, only if absent.
-COMPANIONS = (
-    ("ponytail", "keeps the code it writes minimal: stdlib and what is already "
-                 "installed before anything new; its always-on hook needs `node` on PATH",
-     "Claude Code `/plugin marketplace add DietrichGebert/ponytail` then "
-     "`/plugin install ponytail@ponytail`; Codex `codex plugin marketplace add "
-     "DietrichGebert/ponytail` then install it from `/plugins`"),
-    ("fixindex", "a personal fix log: every bug fixed once is found again by its error "
-                 "text, and Genie's fix requests check it first",
-     "`git clone https://github.com/royalskynet/fixindex.git ~/dev/fixindex && "
-     "ln -s ~/dev/fixindex/fixindex ~/.local/bin/fixindex && mkdir -p ~/notes/runbook/fixes`, "
-     "then add `export FIXINDEX_DIR=$HOME/notes/runbook/fixes` to the shell profile "
-     "(without it fixindex looks in the current directory)"),
-)
+COMPANIONS = [tuple(row) for row in OVERLAP_DATA["companions"]]
 
 
 def missing_companions(found):

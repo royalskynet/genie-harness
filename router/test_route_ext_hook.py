@@ -21,6 +21,9 @@ os.environ.setdefault("GENIE_ROUTE_EXT", "0")
 # The wheel gate and the long-session mark write per-session flags; a test run
 # must not leave them in the developer's ~/.genie/state (found: wheel-test-session).
 os.environ.setdefault("GENIE_STATE_DIR", tempfile.mkdtemp(prefix="genie-state-test-"))
+os.environ.setdefault("GENIE_PREFS", os.path.join(tempfile.mkdtemp(prefix="genie-test-"), "prefs.json"))
+os.environ.setdefault("GENIE_GATE_LOG", os.path.join(tempfile.mkdtemp(prefix="genie-test-"), "gates.jsonl"))
+os.environ.setdefault("GENIE_DIAGNOSTICS", os.path.join(tempfile.mkdtemp(prefix="genie-test-"), "diagnostics.json"))
 import genie_router as gr
 
 

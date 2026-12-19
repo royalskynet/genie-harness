@@ -216,7 +216,7 @@ PY="$(command -v python3)"
 _GUARD="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","guard_dangerous.py"))' "$HERE")"
 _ROUTER="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","genie_router.py"))' "$HERE")"
 SMOKE_TMP="$(mktemp -d)"
-export GENIE_STATE_DIR="$SMOKE_TMP/state" GENIE_LOG=0 GENIE_ROUTE_EXT=0 GENIE_GATE_LOG=0
+export GENIE_STATE_DIR="$SMOKE_TMP/state" GENIE_LOG=0 GENIE_ROUTE_EXT=0 GENIE_GATE_LOG=0 GENIE_DIAGNOSTICS=0
 if [ -f "$_GUARD" ]; then
   echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}' \
     | GENIE_PREFS="$SMOKE_TMP/guard-prefs.json" "$PY" "$_GUARD" \

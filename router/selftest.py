@@ -75,6 +75,8 @@ def main():
         env = dict(os.environ)
         env["GENIE_PREFS"] = os.path.join(tmpdir, "p.json")
         env["GENIE_LOG"] = "0"
+        env["GENIE_DIAGNOSTICS"] = "0"
+        env["GENIE_GATE_LOG"] = "0"
         env["GENIE_STATE_DIR"] = tmpdir
         env["GENIE_ROUTE_EXT"] = "0"  # the user's escalate_cmd is a paid judge
         failed = []

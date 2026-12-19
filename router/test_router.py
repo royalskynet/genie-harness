@@ -30,6 +30,9 @@ sys.path.insert(0, HERE)
 # the tests would silently eat the OVERLAP/COEXIST line they had not seen yet.
 os.environ["GENIE_PREFS"] = os.path.join(tempfile.mkdtemp(prefix="genie-test-"),
                                             "prefs.json")
+_ISOLATE = tempfile.mkdtemp(prefix="genie-test-")
+for _key, _name in (("GENIE_DIAGNOSTICS", "diagnostics.json"), ("GENIE_LOG", "route.log"), ("GENIE_GATE_LOG", "gates.jsonl")):
+    os.environ.setdefault(_key, os.path.join(_ISOLATE, _name))
 # Same leak for the developer's ~/.genie/route_ext.json: its escalate_cmd is a live
 # (paid) judge, and every grey-band fixture below would call it once per run.
 os.environ["GENIE_ROUTE_EXT"] = "0"
@@ -727,6 +730,7 @@ def test_secret_detection(fails):
     # Log must not contain secret value
     tmp = tempfile.mkdtemp()
     log_path = os.path.join(tmp, "route.log")
+    old_log = os.environ.get("GENIE_LOG")
     os.environ["GENIE_LOG"] = log_path
     try:
         secret = "sk-ant-TESTTESTTESTTESTTESTTEST"
@@ -740,7 +744,10 @@ def test_secret_detection(fails):
             if secret in log_content:
                 fails.append("secret detection: secret leaked into log: %r" % log_content[:200])
     finally:
-        os.environ.pop("GENIE_LOG", None)
+        if old_log is None:
+            os.environ.pop("GENIE_LOG", None)
+        else:
+            os.environ["GENIE_LOG"] = old_log
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
 

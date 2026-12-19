@@ -9,20 +9,12 @@ goes to the evidence: `git cat-file -e <sha>^{commit}` for shas, the
 filesystem for paths. What cannot be verified is listed MISSING so the reply
 can be rewritten to say "unverified" instead of claiming.
 
-Reads the reply on stdin or `--file PATH`. `--repo DIR` (default cwd) is the
-repo shas are checked in and relative paths resolve against.
-
-Exit: 0 = every extracted claim verifies (or there is nothing to check),
-1 = at least one claim could not be verified, 2 = bad usage.
-Never calls a model; never blocks -- it prints a verdict list.
-
-The standalone checker skips URLs; claim_gate matches them against the turn's
-transcript.
+claim_gate supplies the reply and decides what to do with missing claims.
+URLs are stripped here; claim_gate matches them against the turn's transcript.
 """
 import os
 import re
 import subprocess
-import sys
 
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 # ponytail: one level of balanced URL delimiters; nested ones need balancing.
@@ -102,47 +94,3 @@ def check_path(repo, tok):
     if not os.path.isabs(p):
         p = os.path.join(repo, p)
     return os.path.exists(p)
-
-
-def main(argv):
-    repo, path = os.getcwd(), None
-    i = 1
-    while i < len(argv):
-        if argv[i] == "--repo" and i + 1 < len(argv):
-            repo = argv[i + 1]
-            i += 2
-        elif argv[i] == "--file" and i + 1 < len(argv):
-            path = argv[i + 1]
-            i += 2
-        else:
-            sys.stderr.write("usage: claim_check.py [--repo DIR] [--file PATH] < reply\n")
-            return 2
-    try:
-        text = open(path, encoding="utf-8", errors="replace").read() if path \
-            else sys.stdin.buffer.read().decode("utf-8", "replace")
-    except OSError as e:
-        sys.stderr.write("claim_check: %s\n" % e)
-        return 2
-
-    shas, paths = extract(text)
-    missing = 0
-    for sha in shas:
-        ok = check_sha(repo, sha)
-        missing += 0 if ok else 1
-        print("%s sha %s" % ("OK" if ok else "MISSING", sha))
-    for tok in paths:
-        ok = check_path(repo, tok)
-        missing += 0 if ok else 1
-        print("%s path %s" % ("OK" if ok else "MISSING", tok))
-    if missing:
-        print("claim_check: %d unverifiable claim(s); mark them unverified "
-              "or cite the source" % missing)
-    elif shas or paths:
-        print("claim_check: all %d claim(s) verify" % (len(shas) + len(paths)))
-    else:
-        print("claim_check: nothing to verify")
-    return 1 if missing else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))

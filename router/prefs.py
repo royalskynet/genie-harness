@@ -107,52 +107,12 @@ BLOCKS = tuple(LEVEL_DEFAULTS["beginner"].keys())
 # When an `auto`/`on` block should fire. Only blocks that are not off are sent,
 # so an expert with terms/examples off pays for none of them; AGENTS.md used to
 # carry the whole table for every user. confirm/humanize are covered by AGENTS.md
-# (the four stop cases) and ALWAYS, research by AGENTS.md ("先想"), so they have no hint.
+# (the four stop cases and reply rules), research by AGENTS.md ("先想"), so they have no hint.
 BLOCK_HINT = {
     "terms": "terms: gloss a word only if asked or it will come up again, one per reply ($genie-terms)",
     "examples": "examples: one concrete example only when the abstract version does not land ($genie-explain)",
     "steps": "steps: show the path first for multi-step work ($genie-execute)",
 }
-
-# Hard-wired knowledge for the model, not a preference. Deliberately not tunable:
-# how a turn reads depends on what was asked, not on how much the user likes verbosity.
-# Every line here is paid on every single turn, so each one is written at the
-# shortest wording that still survives a literal reading. Adding a clause costs
-# ~4 characters per word forever; say it in genie-humanizer instead unless the
-# model has to have it in front of it while answering.
-ALWAYS = (
-    "answer in the user's language, notes between tool calls too (Traditional Chinese: "
-    "Taiwan terms, 軟體/程式/網路)",
-    # No decide-and-proceed line: the stop cases are spelled out in AGENTS.md, which
-    # reaches both hosts, and a second copy here was paid again on every refresh.
-    "say plainly when you do not know",
-    # ASD-STE100-style clarity, at every level and under any style tool: a misread
-    # is a wrong action. Detail lives in genie-humanizer.
-    "one reading per sentence: short, one action each, one name per thing, active "
-    "voice, no vague words",
-    # Rhetorical slop: clear sentences carrying no information, including the
-    # defensive counterpoint added to look even-handed. Detail in genie-humanizer.
-    "no slop: no colon reveals, no 'not X but Y', no puffery, no meta-commentary, no "
-    "profound last line, no unsourced claims; cut any sentence true of any product",
-    # The old wording ("say so without a token counterpoint") was a prohibition and
-    # was obeyed loosely; this is the shape to produce instead. "Cannot rule out"
-    # is singled out because nothing can be ruled out, so it carries no weight.
-    # Missing data is demoted to a note: it adds nothing to the answer, while
-    # "we have X, so A" is what makes the answer usable.
-    "verdicts: lead with the answer and its confidence ('A, strong evidence'); back "
-    "it with what you already have: 'X shows Y, so A'; raise B only with concrete "
-    "evidence and say how weak it is; 'both possible' only when the evidence is even; "
-    "what is missing goes in a short trailing note, never as the argument; 'cannot "
-    "rule out B' is not an argument",
-    # Semantic translation, both ways. Without it the model echoes their words
-    # back as the spec, and reports "exit 137" as if it were an answer. "Never
-    # rosier" is the part that matters: a plain-words summary is where "partly
-    # worked" quietly becomes "done". Detail in genie-humanizer.
-    "translate meaning both ways: their words -> a checkable target (name your reading "
-    "only if readings differ); your results -> what it means for them, never rosier, "
-    "error text kept verbatim",
-)
-
 
 # --- parsers ---------------------------------------------------------------
 
@@ -621,33 +581,6 @@ def _notices(res):
     for msg in res.get("duplicates", []):
         lines.append("DUPLICATE: " + msg + ". Raise it once, alongside anything else you ask.")
     return lines
-
-
-def _dial(res, handed):
-    # One line, states only: this runs on every prompt, so the dial has to be
-    # scannable at a glance rather than six paragraphs long. Marks ride along
-    # after the value so a change never changes state silently.
-    # Marks are single characters with one legend at the end: spelling out
-    # "(you set this)" beside four pinned blocks cost 56 characters of every prompt.
-    dial, legend = [], []
-    for name in BLOCKS:
-        owned = next((o for c, o in handed.items()
-                      if (c == "research" and name == "research")
-                      or (c == "style" and name in STYLE_BLOCKS)), "")
-        if name in res["turn_overrides"]:
-            mark = "~"
-        elif owned:
-            mark = "^"
-            if owned not in legend:
-                legend.append(owned)
-        else:
-            mark = "*" if name in res["pinned"] else ""
-        dial.append("%s=%s%s" % (name, res["blocks"][name], mark))
-    key = ["%s %s" % (mark, meaning)
-           for mark, meaning in (("*", "you set"), ("~", "this turn only"),
-                                 ("^", "handled by " + "/".join(legend)))
-           if any(d.endswith(mark) for d in dial)]
-    return "blocks: " + " ".join(dial) + ("  (%s)" % "; ".join(key) if key else "")
 
 
 USAGE = """genie prefs

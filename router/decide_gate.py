@@ -4,24 +4,14 @@ import os
 import re
 import sys
 import gate_common
+DATA = gate_common.load_data("gate_data.json")
 import time
-IRREVERSIBLE = re.compile(
-    r"delete|remove|drop\s+table|wipe|overwrite|force|push|publish|deploy|release|"
-    r"go\s+live|public|send|e-?mail|post\b|merge|pull\s+request|\bPR\b|pay|paid|"
-    r"subscri|purchase|buy|billing|credit\s+card|sudo|system\s+setting|reset\s+--hard|"
-    r"rm\s+-rf|irreversible|cannot\s+be\s+undone|rewrite\s+history|credential|secret|"
-    r"刪除|刪掉|移除|清空|覆蓋|覆寫|推送|發布|公開|上線|部署|對外|寄出|發送|發訊息|合併|"
-    r"付費|訂閱|花錢|購買|信用卡|系統設定|不可逆|改規則|制度|憑證|金鑰",
-    re.I)
+IRREVERSIBLE = re.compile(DATA["decide"]["irreversible"], re.I)
 RECOMMENDED = re.compile(r"\(recommended\)|（建議）|\(建議\)|（推薦）", re.I)
 SOURCE = "Genie decide_gate: "
 LOG_MAX_BYTES = 1024 * 1024  # same cap as route.log; one older file kept as .1
-TAKE = ("You already picked \"%s\" as the recommended option, and this is reversible. "
-        "Do it instead of asking. In your reply, say in one line which default you took "
-        "and how to change it.")
-LINT = ("This one is irreversible, so asking is right, but %s. Ask again with exactly one "
-        "option marked \"(Recommended)\" and its description saying why, plus what it "
-        "does and whether it can be undone.")
+TAKE = DATA["decide"]["take"]
+LINT = DATA["decide"]["lint"]
 def judge(question):
     if not isinstance(question, dict) or question.get("multiSelect"): return None
     options = [o for o in question.get("options") or [] if isinstance(o, dict)]
@@ -63,9 +53,7 @@ def main():
         if reason:
             kind = "lint" if lints else "take"
             log_deny(kind, questions)
-            json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                              "permissionDecision": "deny",
-                                              "permissionDecisionReason": SOURCE + reason}}, sys.stdout)
+            json.dump(gate_common.pre_deny_obj(SOURCE + reason), sys.stdout)
             result = "deny"
     except Exception: kind = "fail_open"
     finally: gate_common.gate_record("decide", result, kind=kind)

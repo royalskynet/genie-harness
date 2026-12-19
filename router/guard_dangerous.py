@@ -310,18 +310,11 @@ def main():
         severity, name, reason = hits[0]
         sys.stderr.write("genie-guard: %s by rule %s\n" % (severity, name))
         if severity == "deny":
-            _out({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            }})
+            _out(gate_common.pre_deny_obj(reason))
             result = "deny"
             kind = None
         else:
-            _out({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "additionalContext": reason,
-            }})
+            _out(gate_common.context_obj("PreToolUse", reason))
             kind = "warning"
     except Exception as _error:
         kind = "fail_open"

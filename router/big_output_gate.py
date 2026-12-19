@@ -4,13 +4,9 @@ import os
 import sys
 from datetime import datetime, timezone
 import gate_common
+DATA = gate_common.load_data("gate_data.json")
 DEFAULT_LIMIT = 200
-WARNING = (
-    "Genie: {tool} returned {lines} lines (over the ~{limit}-line budget). "
-    "That whole result now sits in context and is re-sent every request. "
-    "Next time filter at the source -- head, rg -m, jq, --max-count, a "
-    "script that prints only the needed rows."
-)
+WARNING = DATA["big_output"]["warning"]
 def _text_of(resp):
     if resp is None: return ""
     if isinstance(resp, str): return resp
@@ -58,14 +54,8 @@ def main():
             _write_shadow(data, lines, limit)
             kind = "shadow"
             return
-        out = {
-            "hookSpecificOutput": {
-                "hookEventName": "PostToolUse",
-                "additionalContext": WARNING.format(
-                    tool=data.get("tool_name") or "tool",
-                    lines=lines, limit=limit),
-            }
-        }
+        out = gate_common.context_obj("PostToolUse", WARNING.format(
+            tool=data.get("tool_name") or "tool", lines=lines, limit=limit))
         json.dump(out, sys.stdout, ensure_ascii=False)
         kind = "warning"
     except Exception: kind = "fail_open"

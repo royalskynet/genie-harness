@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import gate_common
 try:
     from gate_common import diag_record as _diagnostic
 except Exception:
@@ -11,6 +12,7 @@ import shlex
 import sys
 import time
 from overlap import registry_cli, wheel_available
+DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate_data.json"), encoding="utf-8"))
 try:
     import advisor as _advisor
 except Exception: _advisor = None
@@ -29,18 +31,8 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?\w")
 SEGMENT = re.compile(r";|&&|\|\||\$\(|`")
 REDIRECT = re.compile(r"(?:(?<![0-9&>])>(?![>&])|\btee\s+(?:-a\s+)?)\s*['\"]?([^\s'\";|&<>]+)")
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*$|[^/]*[._]test\.[^/]*$)")
-REASON_FIRST = (
-    "Genie wheel gate: first new file in this session and no prior-art search "
-    "has run yet. {lookup} Then retry "
-    "the same action. If wheel has nothing to add, say so in one line and retry -- "
-    "this blocks once."
-)
-REASON = (
-    "Genie wheel gate: this turn is about building, choosing, or installing, and "
-    "no prior-art search has run yet. {lookup} "
-    "Then retry the same action. If wheel has nothing to add, say so in one "
-    "line and retry -- the gate opens after the second block."
-)
+REASON_FIRST = DATA["wheel"]["reason_first"]
+REASON = DATA["wheel"]["reason"]
 def state_dir():
     return os.environ.get("GENIE_STATE_DIR", DEFAULT_STATE_DIR)
 def gate_path(session_id):
@@ -118,9 +110,7 @@ def strings(value):
         for v in value:
             yield from strings(v)
 def glog(result, session_id=None, tool=None):
-    try:
-        import gate_common
-        gate_common.gate_record("wheel", result, session_id=session_id, tool=tool)
+    try: gate_common.gate_record("wheel", result, session_id=session_id, tool=tool)
     except Exception: pass
 def shell_tokens(command):
     parts = re.split(r"&&|\|\||[;|\n]", command or "")
@@ -250,11 +240,7 @@ def hook(raw):
     glog("deny", session_id, tool_name)
     return out
 def deny(reason):
-    return json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": reason,
-    }}, ensure_ascii=False)
+    return json.dumps(gate_common.pre_deny_obj(reason), ensure_ascii=False)
 def main():
     try: out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception as _error:

@@ -4,7 +4,7 @@ import os
 import subprocess
 import tempfile
 
-import claim_check
+import stop_gate as claim_check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

@@ -11,6 +11,9 @@ GATE_LOG_SAFE_KEYS = ("session_id", "tool", "kind")
 INTERVAL = 300
 MAX_BYTES = 32768
 MAX_KEYS = 48
+def load_data(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8") as fh:
+        return json.load(fh)
 def state_dir():
     return os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
 def clean_sid(session_id):
@@ -145,6 +148,18 @@ def last_assistant_text(path):
             if texts:
                 last = "\n".join(texts)
     return last
+
+
+def hook_obj(event, **fields):
+    return {"hookSpecificOutput": dict({"hookEventName": event}, **fields)}
+def pre_deny_obj(reason):
+    return hook_obj("PreToolUse", permissionDecision="deny", permissionDecisionReason=reason)
+def context_obj(event, text):
+    return hook_obj(event, additionalContext=text)
+def stop_block_obj(reason):
+    return {"decision": "block", "reason": reason}
+def state_file(prefix, session_id, suffix=""):
+    return os.path.join(state_dir(), prefix + (clean_sid(session_id) or "unknown") + suffix)
 
 def read_json_stdin(sys_module):
     return json.loads(sys_module.stdin.buffer.read().decode("utf-8", "replace") or "{}")

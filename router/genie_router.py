@@ -469,10 +469,7 @@ def main():
             note = ""
         if note: ctx = note + ("\n" + ctx if ctx else "")
         if ctx:
-            json.dump({"hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": ctx,
-            }}, sys.stdout)
+            json.dump(gate_common.context_obj("UserPromptSubmit", ctx), sys.stdout)
         return
     text = sys.stdin.buffer.read().decode("utf-8", "replace") if argv[0] == "--text" else " ".join(argv)
     intent, score, why = classify(text)

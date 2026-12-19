@@ -119,29 +119,20 @@ def duplicates(dirs=None):
         try:
             if os.path.isdir(p) and not _same_skill(p):
                 out.append(("dup:skill:" + p,
-                            "a separate copy of $wheel is installed at %s. Two copies drift "
-                            "apart. Diff it against the wheel skill Genie links "
-                            "(royalskynet/wheel-it), move any local-only rule into "
-                            "the user's CLAUDE.md/AGENTS.md, then replace it with a symlink to "
-                            "that same skill (show the exact path, wait for a yes)" % p))
+                            OVERLAP_DATA["duplicate_msgs"]["skill"] % p))
         except Exception: pass
         cmd = os.path.join(os.path.dirname(d), "commands", "wheel.md")
         try:
             if os.path.isfile(cmd):
                 out.append(("dup:command:" + cmd,
-                            "a /wheel command at %s stands in for the wheel skill Genie links "
-                            "(royalskynet/wheel-it). Move its local-only notes into the "
-                            "user's CLAUDE.md, link %s to that skill, then remove the command "
-                            "(show the exact paths, wait for a yes)" % (cmd, p)))
+                            OVERLAP_DATA["duplicate_msgs"]["command"] % (cmd, p)))
         except Exception: pass
     for r in legacy_registries():
         try:
             if os.path.isfile(r) and not (os.path.exists(WHEEL_REGISTRY)
                                           and os.path.samefile(r, WHEEL_REGISTRY)):
                 out.append(("dup:registry:" + r,
-                            "wheel cards are also kept in %s, so $wheel step 0 misses them. "
-                            "Append its lines to %s, then replace its folder with a symlink to "
-                            "~/.wheel (reversible; say what you did)" % (r, WHEEL_REGISTRY)))
+                            OVERLAP_DATA["duplicate_msgs"]["registry"] % (r, WHEEL_REGISTRY)))
         except Exception: pass
     return out
 COMPANIONS = [tuple(row) for row in OVERLAP_DATA["companions"]]

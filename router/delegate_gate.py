@@ -4,19 +4,12 @@ import os
 import re
 import sys
 import gate_common
+DATA = gate_common.load_data("gate_data.json")
 MAX_DENIES = 2
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
 NOOP = re.compile(r"^\s*(?:echo\b.*|true\s*(?:#.*)?|:\s*(?:#.*)?)$")
-TEMPLATE = """Genie delegate gate: the delegation prompt has no machine-checkable acceptance command. Add one fenced block whose exit code proves completion, then retry the same delegation. Shape:
-
-Context: <everything the agent needs, with absolute paths>
-Do: <the one change>
-Acceptance:
-```bash
-python3 -m pytest path/to/test.py -q
-```
-The command must be able to fail; echo/true does not count."""
+TEMPLATE = DATA["delegate"]["template"]
 def state_path(session_id):
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or "")) or "unknown"
     root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
@@ -64,8 +57,7 @@ def count(path):
     try: return int(open(path).read().strip() or "0")
     except Exception: return 0
 def deny(reason):
-    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-        "permissionDecision": "deny", "permissionDecisionReason": reason}}, ensure_ascii=False)
+    return json.dumps(gate_common.pre_deny_obj(reason), ensure_ascii=False)
 def hook(raw):
     result = "not_gated"
     kind = session_id = tool = None

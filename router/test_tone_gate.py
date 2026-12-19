@@ -13,7 +13,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import tone_gate  # noqa: E402
+import stop_gate as tone_gate  # noqa: E402
 
 PAD = "這次改了設定檔，測試全部通過，下一步是合併分支。"
 MUST_HIT = [
@@ -39,7 +39,7 @@ MUST_PASS = [
 
 def run_hook(payload, state):
     env = dict(os.environ, GENIE_STATE_DIR=state, GENIE_PREFS=os.path.join(state, "p.json"))
-    subprocess.run([sys.executable, os.path.join(HERE, "tone_gate.py")],
+    subprocess.run([sys.executable, os.path.join(HERE, "stop_gate.py"), "--only", "tone"],
                    input=json.dumps(payload).encode(), env=env, check=True,
                    capture_output=True)
 

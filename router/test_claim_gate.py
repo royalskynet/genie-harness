@@ -55,8 +55,8 @@ class ClaimGateTests(unittest.TestCase):
         data = {"cwd": str(self.repo), "transcript_path": str(self.transcript),
                 "last_assistant_message": reply, **(payload or {})}
         # The registered command is the shared dispatcher; these cases isolate
-        # claim_gate's own opt-in rules, so invoke that module directly.
-        command = [os.environ.get("PYTHON", "python3"), str(ROOT / "router" / "claim_gate.py")]
+        # claim's own opt-in rules through the dispatcher selector.
+        command = [os.environ.get("PYTHON", "python3"), str(ROOT / "router" / "stop_gate.py"), "--only", "claim"]
         p = subprocess.run(command, input=json.dumps(data), env=env, cwd=ROOT,
                            capture_output=True, text=True, timeout=5)
         self.assertEqual((p.returncode, p.stderr), (0, ""))

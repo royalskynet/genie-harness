@@ -1,37 +1,42 @@
 {
- "caps": {
-  "guard": "block catastrophic commands (rm -rf ~, force push to main, drop table)",
-  "research": "look for an existing tool before building ($wheel)",
-  "style": "tone and depth of replies (level, glossary, analogies)",
-  "route": "read each message and tell the assistant what this turn needs",
-  "done": "ask for real output before a task is called finished"
- },
- "signatures": {
-  "guard": "\\bdcg\\b|destructive[-_ ]?command|safety[-_]?net|dangerous|guardrail|\\w*guard\\w*",
-  "research": "\\w*wheel\\w*|prior[-_]?art|dont[-_]?reinvent|deja[-_]?vu|reinvent",
-  "style": "caveman|terse|output[-_]?style|ponytail(?![-_]?(review|audit|debt|help))|\\basd\\b|asd[-_]style",
-  "route": "\\w*rout\\w*|\\bintent\\b|classif|triage|preclassif",
-  "done": "\\w*gate\\w*|done[-_]?check|complet|\\bclaim\\b|stop[-_]?hook"
- },
- "recommend": {
-  "guard": "suggest Genie keeps the floor and {other} keeps whatever it covers beyond it; if only one may speak, prefer the one with more rules, and say which checks the other one had",
-  "research": "suggest Genie ($wheel is wired to the level and to build detection), unless {other} is a workflow the user already relies on",
-  "style": "suggest Genie, with {other}'s sharper rules folded into $genie-humanizer; hand over only if {other} is doing something Genie's levels cannot express"
- },
- "coexist": {
-  "route": "Genie names what the turn needs, {other} may point at a tool or a level. Follow both; they answer different questions",
-  "done": "both ask for evidence before finishing. Genie's is mechanical (files changed, nothing run); {other} may judge the wording. Keep both"
- },
- "companions": [
-  [
-   "ponytail",
-   "keeps the code it writes minimal: stdlib and what is already installed before anything new; its always-on hook needs `node` on PATH",
-   "Claude Code `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`; Codex `codex plugin marketplace add DietrichGebert/ponytail` then install it from `/plugins`"
+  "caps": {
+    "done": "ask for real output before a task is called finished",
+    "guard": "block catastrophic commands (rm -rf ~, force push to main, drop table)",
+    "research": "look for an existing tool before building ($wheel)",
+    "route": "read each message and tell the assistant what this turn needs",
+    "style": "tone and depth of replies (level, glossary, analogies)"
+  },
+  "coexist": {
+    "done": "both ask for evidence before finishing. Genie's is mechanical (files changed, nothing run); {other} may judge the wording. Keep both",
+    "route": "Genie names what the turn needs, {other} may point at a tool or a level. Follow both; they answer different questions"
+  },
+  "companions": [
+    [
+      "ponytail",
+      "keeps the code it writes minimal: stdlib and what is already installed before anything new; its always-on hook needs `node` on PATH",
+      "Claude Code `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`; Codex `codex plugin marketplace add DietrichGebert/ponytail` then install it from `/plugins`"
+    ],
+    [
+      "fixindex",
+      "a personal fix log: every bug fixed once is found again by its error text, and Genie's fix requests check it first",
+      "`git clone https://github.com/royalskynet/fixindex.git ~/dev/fixindex && ln -s ~/dev/fixindex/fixindex ~/.local/bin/fixindex && mkdir -p ~/notes/runbook/fixes`, then add `export FIXINDEX_DIR=$HOME/notes/runbook/fixes` to the shell profile (without it fixindex looks in the current directory)"
+    ]
   ],
-  [
-   "fixindex",
-   "a personal fix log: every bug fixed once is found again by its error text, and Genie's fix requests check it first",
-   "`git clone https://github.com/royalskynet/fixindex.git ~/dev/fixindex && ln -s ~/dev/fixindex/fixindex ~/.local/bin/fixindex && mkdir -p ~/notes/runbook/fixes`, then add `export FIXINDEX_DIR=$HOME/notes/runbook/fixes` to the shell profile (without it fixindex looks in the current directory)"
-  ]
- ]
+  "duplicate_msgs": {
+    "command": "a /wheel command at %s stands in for the wheel skill Genie links (royalskynet/wheel-it). Move its local-only notes into the user's CLAUDE.md, link %s to that skill, then remove the command (show the exact paths, wait for a yes)",
+    "registry": "wheel cards are also kept in %s, so $wheel step 0 misses them. Append its lines to %s, then replace its folder with a symlink to ~/.wheel (reversible; say what you did)",
+    "skill": "a separate copy of $wheel is installed at %s. Two copies drift apart. Diff it against the wheel skill Genie links (royalskynet/wheel-it), move any local-only rule into the user's CLAUDE.md/AGENTS.md, then replace it with a symlink to that same skill (show the exact path, wait for a yes)"
+  },
+  "recommend": {
+    "guard": "suggest Genie keeps the floor and {other} keeps whatever it covers beyond it; if only one may speak, prefer the one with more rules, and say which checks the other one had",
+    "research": "suggest Genie ($wheel is wired to the level and to build detection), unless {other} is a workflow the user already relies on",
+    "style": "suggest Genie, with {other}'s sharper rules folded into $genie-humanizer; hand over only if {other} is doing something Genie's levels cannot express"
+  },
+  "signatures": {
+    "done": "\\w*gate\\w*|done[-_]?check|complet|\\bclaim\\b|stop[-_]?hook",
+    "guard": "\\bdcg\\b|destructive[-_ ]?command|safety[-_]?net|dangerous|guardrail|\\w*guard\\w*",
+    "research": "\\w*wheel\\w*|prior[-_]?art|dont[-_]?reinvent|deja[-_]?vu|reinvent",
+    "route": "\\w*rout\\w*|\\bintent\\b|classif|triage|preclassif",
+    "style": "caveman|terse|output[-_]?style|ponytail(?![-_]?(review|audit|debt|help))|\\basd\\b|asd[-_]style"
+  }
 }

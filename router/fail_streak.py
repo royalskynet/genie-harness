@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import gate_common
+DATA = gate_common.load_data("gate_data.json")
 try:
     import advisor as _advisor
 except Exception: _advisor = None
@@ -16,16 +17,7 @@ def _advisor_mention():
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 EXCLUDED_COMMANDS = frozenset(("grep", "rg", "test", "[", "diff", "cmp"))
 FINGERPRINT_SKIP_PREFIXES = ("sudo",)
-WARNING_MESSAGE = (
-    "Genie: the same operation ({fp}) failed twice in a row. "
-    "Stop. Re-read the error text, state your hypothesis in one sentence. "
-    "Before blaming the model or a timeout, list three alternative causes that a "
-    "check could prove wrong (stale config or state, permissions, wrong route or "
-    "path, a dependency not running) and run the smallest check for each. "
-    "Swapping models, raising the timeout, resending or restarting is not a fix "
-    "until those are ruled out. Then try once more. If it fails a third time, "
-    "change approach or ask the user."
-)
+WARNING_MESSAGE = DATA["fail_streak"]["warning_message"]
 WHEEL_CLI = "~/.claude/skills/wheel/scripts/wheel_registry.py"
 def _wheel_trip(state_dir, session_id, fp):
     seen = os.path.join(state_dir, "wheel-%s.seen" % _sanitize_session_id(session_id))
@@ -132,12 +124,7 @@ def track(data):
             note = _advisor_mention()
             if note:
                 text += "\n" + note
-            out = {
-                "hookSpecificOutput": {
-                    "hookEventName": "PostToolUseFailure",
-                    "additionalContext": text,
-                }
-            }
+            out = gate_common.context_obj("PostToolUseFailure", text)
             json.dump(out, sys.stdout, ensure_ascii=False)
             return "warning"
         _save_state(state_dir, session_id, state)

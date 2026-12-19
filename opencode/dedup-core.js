@@ -14,7 +14,6 @@
  * assistant text is never touched. Touched parts are swapped for copies.
  */
 export const DEFAULTS = { minChars: 200, errorTurns: 4 };
-
 function stable(v) {
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
   if (v && typeof v === 'object') {
@@ -22,17 +21,14 @@ function stable(v) {
   }
   return JSON.stringify(v) ?? 'null';
 }
-
 export function dedupParts(messages, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const out = { deduped: 0, purged: 0 };
   if (!Array.isArray(messages)) return out;
-
   const sites = [];
   messages.forEach((m, mi) => (m?.parts ?? []).forEach((p, pi) => {
     if (p?.type === 'tool' && p.state) sites.push({ mi, pi, p });
   }));
-
   const latest = new Map();
   for (const s of sites) {
     if (s.p.state.status !== 'completed') continue;
@@ -49,8 +45,6 @@ export function dedupParts(messages, opts = {}) {
     };
     out.deduped += output.length;
   }
-
-  // user turns after each message index
   const userAfter = new Array(messages.length).fill(0);
   for (let i = messages.length - 2; i >= 0; i--) {
     userAfter[i] = userAfter[i + 1] + (messages[i + 1]?.info?.role === 'user' ? 1 : 0);

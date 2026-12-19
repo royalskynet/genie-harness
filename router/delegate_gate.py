@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""Genie Delegate Gate — PreToolUse hook on Claude Task/Agent and Codex spawn_agent.
-
-A delegation prompt without a machine-checkable acceptance command makes the
-host trust a report. Require one fenced command block with at least one command
-that can fail; echo/true-only blocks do not count. Denies include a small work
-order template, block at most twice per session, and fail open.
-"""
 import json
 import os
 import re
 import sys
-
 import gate_log
-
 MAX_DENIES = 2
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
@@ -26,14 +17,10 @@ Acceptance:
 python3 -m pytest path/to/test.py -q
 ```
 The command must be able to fail; echo/true does not count."""
-
-
 def state_path(session_id):
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or "")) or "unknown"
     root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
     return os.path.join(root, "delegate-" + sid)
-
-
 def prompts(tool, tool_input):
     if not isinstance(tool_input, dict):
         return
@@ -49,20 +36,15 @@ def prompts(tool, tool_input):
         for item in items:
             if isinstance(item, dict) and item.get("type") == "text":
                 yield item.get("text")
-
-
 def useful_command(block):
     for raw in block.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or NOOP.match(line):
             continue
-        # prompt symbols and shell continuations are not the command itself
         line = line.lstrip("$> ").rstrip("\\")
         if line and not NOOP.match(line):
             return True
     return False
-
-
 def has_acceptance(prompt):
     if not isinstance(prompt, str):
         return False
@@ -84,20 +66,14 @@ def has_acceptance(prompt):
         elif language in SHELL_LANGUAGES:
             block.append(line)
     return False
-
-
 def count(path):
     try:
         return int(open(path).read().strip() or "0")
     except Exception:
         return 0
-
-
 def deny(reason):
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
         "permissionDecision": "deny", "permissionDecisionReason": reason}}, ensure_ascii=False)
-
-
 def hook(raw):
     result = "not_gated"
     kind = session_id = tool = None
@@ -127,13 +103,9 @@ def hook(raw):
         return ""
     finally:
         gate_log.record("delegate", result, session_id=session_id, tool=tool, kind=kind)
-
-
 def main():
     out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     if out:
         sys.stdout.write(out)
-
-
 if __name__ == "__main__":
     main()

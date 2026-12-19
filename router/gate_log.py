@@ -1,26 +1,14 @@
 #!/usr/bin/env python3
-"""Shared gate telemetry: one JSONL line per decision, metadata only.
-
-Gates use this to measure whether a block changed behavior. Never log prompt
-text, tool input, paths, or reasons. GENIE_GATE_LOG is a path, or "0" to opt
-out; default ~/.genie/gates.jsonl. Errors are swallowed: logging must never
-turn a fail-open gate into a failing one.
-"""
 import json
 import os
 import time
-
 LOG_MAX_BYTES = 1024 * 1024
 SAFE_KEYS = ("session_id", "tool", "kind")
-
-
 def log_path():
     env = os.environ.get("GENIE_GATE_LOG")
     if env == "0":
         return None
     return os.path.expanduser(env or "~/.genie/gates.jsonl")
-
-
 def record(gate, result, **fields):
     try:
         path = log_path()

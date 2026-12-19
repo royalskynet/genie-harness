@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Genie Fail Streak — Claude Code `PostToolUse` / `PostToolUseFailure` hook:
-track consecutive failures of the same command fingerprint and warn once at 2.
-
-Events (official Claude Code hook docs): Bash failure only emits `PostToolUseFailure`
-with `error` string (often starts with `Exit code N`), **no** `tool_response`.
-Success only emits `PostToolUse`. The two are mutually exclusive.
-
-State: `$GENIE_STATE_DIR/fail-<session_id>.json` (default `~/.genie/state`),
-atomic write via temp file + os.replace. session_id sanitized to `[A-Za-z0-9_-]`.
-Cleanup: remove `fail-*.json` with mtime > 7 days on every run.
-Failure policy: fail OPEN — any exception → no output, exit 0.
-"""
 import json
 import os
 import re
@@ -18,21 +6,16 @@ import subprocess
 import sys
 import tempfile
 import time
-
 import gate_log
-
 try:
     import advisor as _advisor
 except Exception:
     _advisor = None
-
-
 def _advisor_mention():
     try:
         return _advisor.mention() if _advisor else ""
     except Exception:
         return ""
-
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 EXCLUDED_COMMANDS = frozenset(("grep", "rg", "test", "[", "diff", "cmp"))
 FINGERPRINT_SKIP_PREFIXES = ("sudo",)
@@ -46,16 +29,8 @@ WARNING_MESSAGE = (
     "until those are ruled out. Then try once more. If it fails a third time, "
     "change approach or ask the user."
 )
-
-
-# wheel-it owns force mode; this hook only reports "failed twice after wheel
-# ran". Optional: no wheel-it installed -> the plain warning, nothing else.
 WHEEL_CLI = "~/.claude/skills/wheel/scripts/wheel_registry.py"
-
-
 def _wheel_trip(state_dir, session_id, fp):
-    """-> wheel-it's force/pause text, or "" when wheel did not run this session
-    (wheel_gate's .seen flag) or wheel-it is not installed."""
     seen = os.path.join(state_dir, "wheel-%s.seen" % _sanitize_session_id(session_id))
     cli = os.path.expanduser(os.environ.get("GENIE_WHEEL_CLI") or WHEEL_CLI)
     if not os.path.exists(seen) or not os.path.exists(cli):
@@ -66,21 +41,16 @@ def _wheel_trip(state_dir, session_id, fp):
     except Exception:
         return ""
     return p.stdout.strip() if p.returncode == 0 else ""
-
-
 def _sanitize_session_id(sid):
     if not isinstance(sid, str):
         return "unknown"
     return re.sub(r"[^A-Za-z0-9_-]", "", sid) or "unknown"
-
-
 def _extract_fingerprint(command):
     if not command or not isinstance(command, str):
         return None
     tokens = command.strip().split()
     if not tokens:
         return None
-
     i = 0
     while i < len(tokens):
         tok = tokens[i]
@@ -91,32 +61,20 @@ def _extract_fingerprint(command):
             i += 1
             continue
         break
-
     if i >= len(tokens):
         return None
-
     first = tokens[i]
     if i + 1 < len(tokens):
         second = tokens[i + 1]
         if not second.startswith("-"):
             return first + " " + second
     return first
-
-
-# "Stop after the same fix fails twice" is not about Bash alone: the loop that
-# actually happens is Edit failing on the same file over and over (old_string
-# not found), and a Bash-only matcher never saw it. The file is the fingerprint
-# there, the way the first word is for a command.
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-
-
 def _edit_fingerprint(tool_name, tool_input):
     path = (tool_input or {}).get("file_path") or (tool_input or {}).get("notebook_path")
     if not isinstance(path, str) or not path.strip():
         return None
     return "%s %s" % (tool_name, os.path.basename(path.rstrip("/")))
-
-
 def _is_excluded_failure(command, error):
     fp = _extract_fingerprint(command)
     if not fp:
@@ -125,13 +83,9 @@ def _is_excluded_failure(command, error):
     if first_token not in EXCLUDED_COMMANDS:
         return False
     return "Exit code 1" in error
-
-
 def _state_path(state_dir, session_id):
     safe_sid = _sanitize_session_id(session_id)
     return os.path.join(state_dir, f"fail-{safe_sid}.json")
-
-
 def _load_state(state_dir, session_id):
     path = _state_path(state_dir, session_id)
     try:
@@ -139,8 +93,6 @@ def _load_state(state_dir, session_id):
             return json.load(fh)
     except Exception:
         return {"counts": {}, "warned": {}}
-
-
 def _save_state(state_dir, session_id, state):
     path = _state_path(state_dir, session_id)
     os.makedirs(state_dir, exist_ok=True)
@@ -157,8 +109,6 @@ def _save_state(state_dir, session_id, state):
         except Exception:
             pass
         raise
-
-
 def _cleanup_old_files(state_dir):
     try:
         cutoff = time.time() - 7 * 86400
@@ -172,38 +122,29 @@ def _cleanup_old_files(state_dir):
                 pass
     except Exception:
         pass
-
-
 def track(data):
     tool_name = data.get("tool_name")
     if tool_name != "Bash" and tool_name not in EDIT_TOOLS:
         return
-
     hook_event = data.get("hook_event_name")
     session_id = data.get("session_id")
     tool_input = data.get("tool_input") or {}
     command = tool_input.get("command")
     error = data.get("error")
-
     if not session_id:
         return
-    # One fingerprint either way, so the counting below stays untouched.
     if tool_name != "Bash":
         command = _edit_fingerprint(tool_name, tool_input)
     if not command:
         return
-
     state_dir = os.environ.get("GENIE_STATE_DIR", DEFAULT_STATE_DIR)
-
     _cleanup_old_files(state_dir)
     state = _load_state(state_dir, session_id)
     fp = _extract_fingerprint(command)
     if not fp:
         return
-
     counts = state.setdefault("counts", {})
     warned = state.setdefault("warned", {})
-
     if hook_event == "PostToolUseFailure":
         if _is_excluded_failure(command, error or ""):
             return
@@ -231,8 +172,6 @@ def track(data):
         counts[fp] = 0
         warned.pop(fp, None)
         _save_state(state_dir, session_id, state)
-
-
 def main():
     kind = None
     try:
@@ -242,7 +181,5 @@ def main():
         kind = "fail_open"
     finally:
         gate_log.record("fail_streak", "not_gated", kind=kind)
-
-
 if __name__ == "__main__":
     main()

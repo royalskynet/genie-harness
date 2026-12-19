@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
-"""Opt-in Claude Code Stop checks for cited claims and reply length."""
 import json
 import os
 import re
 import sys
-
 from claim_check import URL_RE, check_path, check_sha, extract
 from done_gate import _lines, _text
-
 GH_COMMIT = re.compile(r"https?://github\.com/[^/?#]+/[^/?#]+/commit/([0-9a-f]{7,40})(?=[?#]|$)",
                        re.I)
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+(?=\S)")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-
-
 def urls(text):
     return dict.fromkeys(m.group().rstrip(".,;:!?") for m in URL_RE.finditer(text)
                          if m.group().lower().startswith(("http://", "https://")))
-
-
 def turn_evidence(path):
     evidence = None
     for role, content in _lines(path):
@@ -32,8 +25,6 @@ def turn_evidence(path):
         else:
             evidence = [_text(content)]
     return None if evidence is None else "\n".join(evidence)
-
-
 def claim_feedback(data, reply):
     evidence = turn_evidence(data["transcript_path"])
     if evidence is None:
@@ -57,8 +48,6 @@ def claim_feedback(data, reply):
                 "this turn, verify them locally, remove them, or explicitly "
                 "mark them as unverified." % ", ".join(missing[:5]))
     return None
-
-
 def list_item_count(lines):
     fence = ""
     indent = 0
@@ -84,8 +73,6 @@ def list_item_count(lines):
             if run[0] != "`" or "`" not in info:
                 fence = run
     return count
-
-
 def length_feedback(reply):
     lines = reply.splitlines()
     limits = [
@@ -99,8 +86,6 @@ def length_feedback(reply):
         if value.isascii() and value.isdecimal() and 0 < int(value) < count:
             over.append("%d %s (limit %s)" % (count, unit, value))
     return "Shorten the reply: " + ", ".join(over) + "." if over else None
-
-
 def main():
     try:
         check_claims = os.environ.get("GENIE_CLAIM_GATE") == "1"
@@ -125,7 +110,5 @@ def main():
                       sys.stdout)
     except Exception:
         return  # fail open
-
-
 if __name__ == "__main__":
     main()

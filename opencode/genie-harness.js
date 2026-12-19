@@ -1,11 +1,8 @@
 import { fileURLToPath } from "node:url"
-
 const GENIE_DIR = fileURLToPath(new URL("..", import.meta.url))
-
 async function runGenieScript(script, input, args = []) {
   const proc = Bun.spawn({
     cmd: ["python3", `${GENIE_DIR}/router/${script}`, ...args],
-    // `--host codex` below is only a rendering mode; this says who is really asking (advisor.py).
     env: { ...process.env, GENIE_CALLER: "opencode" },
     stdin: input ? "pipe" : "ignore",
     stdout: "pipe",
@@ -22,8 +19,6 @@ async function runGenieScript(script, input, args = []) {
   ])
   return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode }
 }
-
-// 1.x messages are { info: { role }, parts }; 2.x are { role, content }.
 function lastUserText(messages) {
   if (!Array.isArray(messages)) return ""
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -39,13 +34,6 @@ function lastUserText(messages) {
   }
   return ""
 }
-
-// Both plugin APIs are exported from one module: opencode-ai 1.x (1.19 strict)
-// calls `server` and rejects a module without it; @opencode/cli 2.x calls
-// `setup`. Each ignores the other key (probed on 1.19.3 and 2.1.2).
-
-// One hook call: the router's additionalContext already carries the turn's
-// prefs (prefs.py); `--host codex` renders them every turn.
 async function routerContext(text, cwd, sessionID) {
   const hookInput = JSON.stringify({ prompt: text, cwd, session_id: sessionID })
   const routerResult = await runGenieScript("genie_router.py", hookInput, ["--host", "codex"])
@@ -55,8 +43,6 @@ async function routerContext(text, cwd, sessionID) {
     return "" // Unparseable router output is dropped; the turn runs without it.
   }
 }
-
-// Throws `genie-guard: ...` to block; any other failure fails open.
 async function guardTool(tool, input, cwd) {
   if (!["bash", "write", "edit", "patch"].includes(tool)) return
   try {
@@ -64,7 +50,6 @@ async function guardTool(tool, input, cwd) {
     if (toolInput?.filePath && !toolInput.file_path) toolInput.file_path = toolInput.filePath
     const guardResult = await runGenieScript("guard_dangerous.py", JSON.stringify({ tool_input: toolInput, cwd }))
     if (!guardResult.stdout) return
-
     let guardData
     try {
       guardData = JSON.parse(guardResult.stdout)
@@ -77,16 +62,11 @@ async function guardTool(tool, input, cwd) {
     }
   } catch (error) {
     if (error.message?.includes("genie-guard")) throw error
-    // Guard failures fail open rather than breaking ordinary tool use.
   }
 }
-
-// V1 hooks (1.x). chat.message carries the user's text; system.transform has
-// no messages, so the router runs once per user message and is replayed each step.
 async function server({ directory } = {}) {
   const cwd = directory ?? process.cwd()
   const injected = new Map() // sessionID -> router context for the latest user message
-
   return {
     "chat.message": async (input, output) => {
       const sessionID = input?.sessionID
@@ -98,25 +78,19 @@ async function server({ directory } = {}) {
         if (injected.size >= 200) injected.delete(injected.keys().next().value)
         injected.set(sessionID, context)
       } catch {
-        // Routing and preferences fail open; neither may block a model turn.
       }
     },
-
     "experimental.chat.system.transform": async (input, output) => {
       const context = injected.get(input?.sessionID)
       if (context && Array.isArray(output?.system)) output.system.push(context)
     },
-
     "tool.execute.before": async (input, output) => {
       await guardTool(input?.tool, output?.args, cwd)
     },
   }
 }
-
-// V2 hooks (2.x): the context event carries messages and system blocks.
 async function setup(ctx) {
   const cwd = () => ctx.location?.directory ?? process.cwd()
-
   await ctx.session.hook("context", async (event) => {
     if (!event.sessionID) return
     try {
@@ -125,13 +99,10 @@ async function setup(ctx) {
       const context = await routerContext(text, cwd(), event.sessionID)
       if (context) event.system.push({ type: "text", text: context })
     } catch {
-      // Routing and preferences fail open; neither may block a model turn.
     }
   })
-
   await ctx.tool.hook("execute.before", async (event) => {
     await guardTool(event.tool, event.input, cwd())
   })
 }
-
 export default { id: "genie-harness", server, setup }

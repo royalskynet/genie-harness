@@ -1,93 +1,27 @@
 #!/usr/bin/env python3
-"""Genie preferences: graded verbosity blocks, with per-call opt-out.
-
-The problem this solves. A harness tuned for a beginner is unbearable to someone
-who already knows the material: the glossary explains "what is an API" to someone
-who ships APIs, every question turns into a web search, and the whole thing gets
-switched off wholesale. But switching everything off also throws away the safety
-nagging and the step-by-step breakdown, which were the reason the harness exists.
-
-So verbosity is split into independent **blocks**, each a tri-state:
-
-    on     always include it
-    auto   include it only when the model judges it earns its place   <- most blocks
-    off    never include it
-
-**The most important property of this module: blocks control prose, not
-enforcement.** `terms`, `examples`, `steps`, `research`, `confirm` and `humanize`
-are things Genie *says*. The catastrophic-command gate (`guard_dangerous.py`) and
-Codex's own sandbox and approval policy are not in this file, are not reachable
-from the prefs file, and cannot be switched off by any level or any block state.
-That is a load-bearing boundary, and `test_prefs.py` asserts it rather than
-trusting this docstring.
-
-Ownership is the one bridge, and it is narrow: `owners` records which installed
-tool the user chose for a job Genie shares (guard / research / style, see
-overlap.py). It counts only while that tool is still installed.
-
-Two more decisions worth knowing:
-
-`level` is a *default layer*, not a set of pins. Changing your level never
-overwrites a block you explicitly set; it only supplies defaults for blocks you
-have not touched. So you can be a beginner who turned off the glossary, and the
-answer survives you later becoming an expert.
-
-Durable changes are deliberate. Plain phrasing ("不用百科") affects that turn
-only. Pinning a block requires either an explicit marker (`!terms off`) or a
-narrow "stop doing this" phrasing ("不要再給我百科"). Anything we detect is
-reported back in the injected context, so a preference never changes silently.
-
-Cost: no third-party imports, no network, no model. This runs on every prompt.
-"""
 import json
 import os
 import re
 import sys
 import tempfile
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overlap  # noqa: E402
-
 LEVELS = ("beginner", "intermediate", "advanced", "expert")
 STATES = ("on", "auto", "off")
-
-# Genie-advisor: which second CLI the model may consult, or off. `on` picks the
-# CLI the current host is not. DEFAULT IS OFF: nothing advisor-related may
-# surface or run until the user enables it. Not a verbosity block -- it gates
-# paid model calls, so it lives beside the file, like `owners`.
 ADVISORS = ("on", "codex", "claude", "off")
-
-# Defaults, level registers, hints, and vocabulary mappings are data. Only
-# blocks that differ from the default or are active this turn are injected.
 PREFS_DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                          "prefs_data.json"), encoding="utf-8"))
 LEVEL_DEFAULTS = PREFS_DATA["level_defaults"]
 REGISTER = PREFS_DATA["register"]
 BLOCK_HINT = PREFS_DATA["block_hint"]
-
 BLOCKS = tuple(LEVEL_DEFAULTS["beginner"].keys())
-
-# Only blocks that are not off are sent, so an expert with terms/examples off
-# pays for none of them. confirm/humanize are covered by AGENTS.md (the four stop
-# cases and reply rules), research by AGENTS.md ("先想"), so they have no hint.
-
-# --- parsers ---------------------------------------------------------------
-
-# Explicit, unambiguous markers. `!terms off` / `!no-terms` / `!terms on|auto`
 MARKER = re.compile(r"!\s*(?:no[- ]\s*)?(terms|examples|steps|research|confirm|humanize)\s*"
                     r"(?:=\s*)?(on|auto|off)?\b", re.IGNORECASE)
-
-# Shared vocabulary. `NOUN` is a capture group so a match can be mapped to a
-# block; alternations are ordered longest-first because re tries them in order
-# and `不要` must not be consumed as `不` followed by a stray `再`.
 NOUN = r"(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)"
 GAP = r"[^，。；！？\n]{0,12}?"
 NEG_OFF = r"(?:不要|不用|不需要|停止|不|別|勿|stop|don't|do not|no|skip|without)"
 NEG_ON = r"(?:打開|開啟|恢復|加回|回來|enable|turn back on|bring back)"
 GIVE = r"(?:給|出|附|加|講|說|寫|show|give)"
-
-# Durable "stop doing this". Narrow on purpose: a false positive here silently
-# mutes a feature for weeks. (Premortem B2)
 DURABLE_OFF = re.compile(
     NEG_OFF + r"再" + GIVE + GAP + NOUN + r"|"
     r"(?:關掉|停用|永久(?:關閉|停用))(?:掉)?" + NOUN + r"|"
@@ -96,22 +30,14 @@ DURABLE_OFF = re.compile(
 DURABLE_ON = re.compile(
     r"(?:把|請)?" + NOUN + r"(?:重新)?" + NEG_ON + r"|" +
     NEG_ON + NOUN, re.IGNORECASE)
-
-# Single-turn "not right now". Broader is fine: it expires immediately.
 TURN_OFF = re.compile(
     NEG_OFF + GIVE + r"?" + GAP + NOUN + r"|" +
     r"\b(?:no|skip|without)\s+(?:the\s+)?(?:glossary|terms?|explanations?|steps?|examples?)\b",
     re.IGNORECASE)
-# Asking for an explanation always means "glossary on", whatever the current
-# setting is. One capture group so the block resolves to `terms`.
 TURN_ON = re.compile(
     r"(什麼是|什麼叫做|教我|講清楚|解釋一下|說明一下|"
     r"\bwhat is\b|\bexplain\b|\bteach me\b)", re.IGNORECASE)
 TURN_ON_BLOCK = "terms"
-
-# About to build something. The user rarely knows a wheel already exists, so this
-# turns `research` on for the turn instead of waiting for them to ask. A durable
-# `research off` still wins: they asked us to stop.
 BUILD = re.compile(
     r"(?:寫|做|弄|建|架|開發)(?:一個|一支|一套|個|支|套)[^，。；\n]{0,8}?"
     r"(?:程式|腳本|工具|網站|網頁|app|系統|bot|機器人|外掛|插件|套件|服務|功能|爬蟲|後台|介面|頁面|api)|"
@@ -120,44 +46,22 @@ BUILD = re.compile(
     r"(?:app|tool|script|bot|scraper|site|website|service|plugin|extension|cli|api)\b|"
     r"\bfrom scratch\b",
     re.IGNORECASE)
-
-# "just do it" is a whole-register switch, not one block. Cheap to honour, and
-# the alternative is a beginner asking for terseness and still getting essays.
 JUST_CODE = re.compile(
     r"\bjust (?:code|the code|do it|answer)\b|"
     r"直接(?:給|說|做|講)(?:我)?(?:程式碼|代碼|重點|答案|結果)", re.IGNORECASE)
 JUST_CODE_BLOCKS = ("terms", "examples", "steps")
-
-# `!level expert`: the only way to change level from chat. Durable.
 LEVEL_MARKER = re.compile(r"!\s*level\s*(?:=\s*)?(beginner|intermediate|advanced|expert)\b",
                           re.IGNORECASE)
-
-# `!owner guard=dcg` / `!owner research=genie`: who does a job Genie shares.
 OWNER_NAME = re.compile(r"[\w.@-]{1,60}")
 OWNER_MARKER = re.compile(r"!\s*owner\s+(guard|research|style)\s*=\s*([\w.@-]{1,60})",
                           re.IGNORECASE)
-
-# `!advisor on` turns Genie-advisor on with the other host's CLI;
-# `!advisor codex|claude` picks one; `!advisor off` stops every future call.
 ADVISOR_MARKER = re.compile(r"!\s*advisor\s*(?:=\s*)?(on|codex|claude|off)\b",
                             re.IGNORECASE)
-
 CN_TO_BLOCK = PREFS_DATA["cn_to_block"]
 EN_TO_BLOCK = PREFS_DATA["en_to_block"]
-
-
 def default_path():
     return os.environ.get("GENIE_PREFS") or os.path.expanduser("~/.genie/prefs.json")
-
-
 def _blank(data):
-    """Normalise arbitrary input into a known-good shape.
-
-    Unknown keys are dropped rather than merged. That is what makes
-    `{"blocks": {"guard": "off"}}` a no-op instead of a privilege escalation
-    attempt, and it means a hand-edited file cannot smuggle in a setting the
-    model is meant to respect. (Premortem B1.)
-    """
     out = {"level": "beginner", "blocks": {}}
     if not isinstance(data, dict):
         return out
@@ -169,9 +73,6 @@ def _blank(data):
         for k, v in blocks.items():
             if k in BLOCKS and v in STATES:
                 out["blocks"][k] = v
-    # Who owns a job Genie shares with another tool. A name here only takes
-    # effect while that tool is actually installed (see owner_of), so a
-    # hand-edited `owners.guard` cannot switch the guard off by itself.
     owners = data.get("owners")
     if isinstance(owners, dict):
         for k, v in owners.items():
@@ -180,8 +81,6 @@ def _blank(data):
     seen = data.get("seen")
     if isinstance(seen, list):
         out["seen"] = [s for s in seen if isinstance(s, str)][:200]
-    # A pinned reply language, for a user whose own rules say "always X" even when
-    # they type in another language. Free text, so it is length-capped.
     lang = data.get("lang")
     if isinstance(lang, str) and lang.strip():
         out["lang"] = lang.strip()[:40]
@@ -189,20 +88,14 @@ def _blank(data):
     if isinstance(adv, str) and adv.lower() in ADVISORS:
         out["advisor"] = adv.lower()
     return out
-
-
 def load(path=None):
-    """Never raises. A missing, empty or corrupt file means defaults."""
     p = path or default_path()
     try:
         with open(p, encoding="utf-8") as fh:
             return _blank(json.load(fh))
     except Exception:
         return _blank({})
-
-
 def save(data, path=None):
-    """Atomic write: tmp file + rename, so two terminals cannot tear the file."""
     p = path or default_path()
     clean = _blank(data)
     d = os.path.dirname(p) or "."
@@ -219,41 +112,18 @@ def save(data, path=None):
         except Exception:
             pass
         raise
-
-
 def block_state(name, data):
-    """Pinned wins, else the level's default."""
     pinned = data.get("blocks", {}).get(name)
     if pinned:
         return pinned
     return LEVEL_DEFAULTS.get(data.get("level", "beginner"), {}).get(name, "auto")
-
-
 def owner_of(cap, data, found):
-    """The other tool that owns `cap`, or "" when Genie does.
-
-    Ownership only counts while that tool is still installed: uninstall it and
-    Genie picks the job back up without anyone having to remember to.
-    """
     o = data.get("owners", {}).get(cap, "")
-    # "wheel" is Genie's own skill, which scan() skips on purpose (a copy is a
-    # duplicate, not another owner). Handing research to it with research
-    # pinned off used to switch prior-art search off entirely.
     if cap == "research" and o == "wheel":
         return o if os.path.isfile(overlap.wheel_upstream()) else ""
     return o if o and o != "genie" and o in found.get(cap, ()) else ""
-
-
 _NOUN_RE = re.compile(NOUN, re.IGNORECASE)
-
-
 def _block_of(m):
-    """Map a match to a block name.
-
-    Scans every capture group and then the whole match, because an alternation
-    may match a branch whose group did not participate. Rescuing the noun from
-    the matched text is more robust than trusting group indices.
-    """
     cands = [g for g in (m.groups() or ()) if g]
     cands.append(m.group(0))
     for c in cands:
@@ -266,17 +136,13 @@ def _block_of(m):
             tok = hit.group(1)
             return CN_TO_BLOCK.get(tok, "") or EN_TO_BLOCK.get(tok.lower(), "")
     return ""
-
-
 def parse_prompt(prompt, data=None):
-    """-> (turn_overrides, durable_ops, notes). Pure; does not touch disk."""
     turn = {}
     durable = {}
     notes = []
     pinned = data.get("blocks", {}) if isinstance(data, dict) else {}
     if not prompt or not isinstance(prompt, str):
         return turn, durable, notes
-
     for m in MARKER.finditer(prompt):
         name, state = m.group(1).lower(), (m.group(2) or "toggle").lower()
         if state == "toggle":
@@ -286,35 +152,24 @@ def parse_prompt(prompt, data=None):
         if state in STATES:
             durable[name] = state
             notes.append("%s -> %s (marker)" % (name, state))
-
     for rx, state, bucket in ((DURABLE_OFF, "off", durable), (DURABLE_ON, "auto", durable)):
         for m in rx.finditer(prompt):
             name = _block_of(m)
             if name:
                 bucket[name] = state
                 notes.append("%s -> %s (phrasing)" % (name, state))
-
     if JUST_CODE.search(prompt):
         for b in JUST_CODE_BLOCKS:
             turn[b] = "off"
-
     if BUILD.search(prompt) and "off" not in (pinned.get("research"), durable.get("research")):
         turn["research"] = "on"
-
     for rx, state in ((TURN_OFF, "off"), (TURN_ON, "on")):
         for m in rx.finditer(prompt):
             name = TURN_ON_BLOCK if state == "on" else _block_of(m)
             if name:
                 turn[name] = state
     return turn, durable, notes
-
-
 def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=None):
-    """Full pipeline. Returns a dict describing this turn.
-
-    `found` is the overlap scan ({job: [other tools]}); scanned from disk when
-    reading the real prefs file, empty when the caller hands in `data`.
-    """
     first_run = data is None and not os.path.exists(path or default_path())
     if found is None:
         found = {}
@@ -328,7 +183,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     data = _blank(data) if data is not None else load(path)
     turn, durable, notes = parse_prompt(prompt, data)
     text = prompt if isinstance(prompt, str) else ""
-
     lvl = LEVEL_MARKER.search(text)
     if lvl and lvl.group(1).lower() != data["level"]:
         notes.append("level -> %s (marker)" % lvl.group(1).lower())
@@ -338,9 +192,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     owners = {m.group(1).lower(): m.group(2).lower() for m in OWNER_MARKER.finditer(text)}
     for cap, who in owners.items():
         notes.append("owner of %s -> %s (marker)" % (cap, who))
-
-    # Jobs another installed tool also does, that the user has not heard about yet.
-    # ask: one of them has to own it. tell: they stack fine, so it is news, not a question.
     seen = set(data.get("seen", []))
     fresh = {c: n for c, n in found.items() if any("%s:%s" % (c, x) not in seen for x in n)}
     ask = {c: n for c, n in fresh.items()
@@ -348,7 +199,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
            and c not in owners and c not in (data.get("owners") or {})}
     tell = {c: n for c, n in fresh.items() if c in overlap.NOTIFY}
     new_dups = [(k, m) for k, m in dups if k not in seen]
-
     if (durable or lvl or owners or adv or ask or tell or new_dups or first_run) and persist:
         merged = _blank(data)
         merged["blocks"].update(durable)
@@ -358,7 +208,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
             merged.setdefault("owners", {}).update(owners)
         if adv:
             merged["advisor"] = adv.group(1).lower()
-        # Asked once is enough; a tool installed later is a new name and asks again.
         merged["seen"] = sorted(seen | {"%s:%s" % (c, x) for c, n in found.items() for x in n}
                                 | {k for k, _ in new_dups})
         try:
@@ -372,7 +221,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
         data = dict(data, owners=dict(data.get("owners", {}), **owners))
     if adv:
         data = dict(data, advisor=adv.group(1).lower())
-
     states = {b: block_state(b, data) for b in BLOCKS}
     handed = {c: owner_of(c, data, found) for c in overlap.CAPS}
     if handed["research"]:
@@ -399,12 +247,8 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
         "advisor": data.get("advisor", "off"),
         "missing": overlap.missing_companions(found) if first_run else [],
     }
-
-
-# Blocks a dedicated style tool (caveman and friends) takes over when it owns `style`.
 STYLE_BLOCKS = ("terms", "examples", "humanize")
 CLI = "python3 " + os.path.abspath(__file__)
-
 ONBOARDING = (
     "FIRST RUN. Before answering, introduce Genie in at most 3 short lines: it explains "
     "things at the user's level, looks for an existing tool before building one, and "
@@ -415,17 +259,10 @@ ONBOARDING = (
     "solved it before building, since that is worth knowing even for an expert, and "
     "that `!research off` turns it off. They can answer `!level <l>` or in plain words; "
     "on plain words run `%s set level <l>`. Then answer their message." % CLI)
-
-
-
 def _visible_turn_overrides(res):
-    """Turn overrides the model must hear about. Inferred `terms/research on` values
-    are router state already expressed by the DO line, so they stay silent."""
     return {k: v for k, v in res.get("turn_overrides", {}).items()
             if not (v == "on" and k in ("terms", "research"))}
-
 def _block_diffs(res):
-    """Blocks whose effective state differs from the level default, plus turn overrides."""
     level_defaults = LEVEL_DEFAULTS.get(res.get("level"), LEVEL_DEFAULTS["beginner"])
     handed = res.get("handed_off", {})
     out = {}
@@ -438,8 +275,6 @@ def _block_diffs(res):
         if name in _visible_turn_overrides(res) or state != level_defaults.get(name, "auto"):
             out[name] = state
     return out
-
-
 def _compact_blocks(res, names):
     parts = []
     for name in BLOCKS:
@@ -448,10 +283,7 @@ def _compact_blocks(res, names):
         mark = "~" if name in _visible_turn_overrides(res) else ("*" if name in res.get("pinned", {}) else "")
         parts.append("%s=%s%s" % (name, res["blocks"].get(name, "auto"), mark))
     return " ".join(parts)
-
-
 def _conditional_lines(res):
-    """Only preference state that differs from the default install."""
     handed = res.get("handed_off", {})
     head = []
     if res.get("level") != "beginner":
@@ -473,21 +305,12 @@ def _conditional_lines(res):
     if hints:
         lines.append("when to add: " + "; ".join(hints))
     return lines
-
-
 def render_context(res, host="codex", part="all", full=False):
-    """Conditional prefs context.
-
-    Defaults are silent: they are the baseline behavior, and the standing core rules
-    are already in AGENTS.md. Static context carries only pinned/non-default state;
-    turn context carries one-time notices, changes, and turn overrides. Codex has no
-    SessionStart hook, so part="all" is the static plus turn view."""
     news = []
     if part in ("all", "turn"):
         if res.get("first_run"):
             news.append(ONBOARDING)
         news += _notices(res)
-
     changed = bool(res.get("changes") or _visible_turn_overrides(res))
     lines = []
     if part in ("all", "static") or full or (part == "turn" and (changed or res.get("explain_level"))):
@@ -500,9 +323,7 @@ def render_context(res, host="codex", part="all", full=False):
         diffs = _block_diffs(res)
         lines = ["[genie prefs] blocks: " + _compact_blocks(res, diffs)] if diffs else []
     return "\n".join(news + lines)
-
 def _notices(res):
-    """One-time lines: optional companions, overlaps, duplicates."""
     lines = []
     if res.get("first_run"):
         for name, why, how in res.get("missing", []):
@@ -529,8 +350,6 @@ def _notices(res):
     for msg in res.get("duplicates", []):
         lines.append("DUPLICATE: " + msg + ". Raise it once, alongside anything else you ask.")
     return lines
-
-
 USAGE = """genie prefs
   (no args)                 show current settings
   set level <l>             beginner | intermediate | advanced | expert
@@ -543,8 +362,6 @@ USAGE = """genie prefs
   reset                     forget everything
   path                      where this file lives
 """ % " | ".join("%s=%s" % (b, s) for b in BLOCKS for s in STATES)
-
-
 def main(argv):
     args = list(argv[1:])
     p = default_path()
@@ -636,7 +453,5 @@ def main(argv):
         return 0
     sys.stdout.write(USAGE)
     return 2
-
-
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

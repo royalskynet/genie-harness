@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Genie Harness installer. Re-runnable with first-run backups preserved.
-#   1. numpy present?            (only runtime dep)
-#   2. router model              (one-time ~512 MB download -> ~35 MB on disk)
-#   3. skills  -> ~/.agents/skills/{genie-*,wheel}   (symlinks)
-#      wheel lives upstream (royalskynet/wheel-it); set GENIE_WHEEL_UPSTREAM
-#      if its clone is not at ~/dev/wheel.
-#   4. hook    -> ~/.codex/hooks.json        (merged, existing hooks kept)
-#   5. AGENTS.md -> ~/.codex/AGENTS.md       (appended once, marker-guarded)
-#   6. hook trust -> ~/.codex/config.toml
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODEX="${CODEX_HOME:-$HOME/.codex}"
@@ -15,15 +6,11 @@ SKILLS="$HOME/.agents/skills"
 MARK="<!-- genie-harness -->"
 mkdir -p "$CODEX"
 printf '%s\n' installing > "$CODEX/.genie-install-revision"
-
 if grep -qsF genie_router.py "$CODEX/hooks.json"; then
   echo "genie-harness already installed -> refreshing (update mode)"
 else
   echo "genie-harness not installed yet -> fresh install"
 fi
-
-# numpy is optional: without it the router keeps its keyword tier and every
-# hook still works. Many users never install Python packages, so warn, do not stop.
 if python3 -c "import numpy" 2>/dev/null; then
   [ -f "$HERE/router/model/vocab.json" ] || python3 "$HERE/router/setup_model.py"
   python3 "$HERE/router/test_router.py" >/dev/null && echo "router self-check: PASS"
@@ -34,23 +21,15 @@ else
   echo "  python3 -m pip install --user --break-system-packages numpy" >&2
   echo "Then run this installer again to download the router model." >&2
 fi
-
 mkdir -p "$SKILLS" "$CODEX"
-
-# Skills that live in another repo (skills/wheel -> royalskynet/wheel-it).
-# Linked here instead of copied, so Genie never carries a drifting second body.
 wheel_upstream() {
   local name="$1" dir="${GENIE_WHEEL_UPSTREAM:-$HOME/dev/wheel}"
   [ "$name" = wheel ] || return 1
   [ -f "$dir/skills/wheel/SKILL.md" ] || return 1
   echo "$dir/skills/wheel"
 }
-
-# skills/ only holds genie-*; wheel has no directory here any more, so a glob over
-# skills/* never reaches it. List it explicitly.
 SKILL_DIRS=("$HERE"/skills/*)
 [ -e "$HERE/skills/wheel" ] || SKILL_DIRS+=("$HERE/skills/wheel")
-
 is_genie_link() {
   local dest="$1" name="$2" target
   [ -L "$dest" ] || return 1
@@ -60,12 +39,8 @@ is_genie_link() {
     *) return 1 ;;
   esac
 }
-
-# Check every destination before replacing any, so an occupied backup path
-# cannot leave the links half-installed.
 for d in "${SKILL_DIRS[@]}"; do
   name="$(basename "$d")"
-  # An upstream that vanished keeps the link where it is (and fails below).
   upstream="$(wheel_upstream "$name" || true)"
   if [ -n "$upstream" ]; then
     d="$upstream"
@@ -85,14 +60,12 @@ for d in "${SKILL_DIRS[@]}"; do
     fi
   fi
 done
-
 A="$CODEX/AGENTS.md"
 if ! grep -qF "$MARK" "$A" 2>/dev/null && [ -f "$A" ] &&
    { [ -e "$A.bak-genie" ] || [ -L "$A.bak-genie" ]; }; then
   echo "cannot append to $A: backup already exists at $A.bak-genie" >&2
   exit 1
 fi
-
 for d in "${SKILL_DIRS[@]}"; do
   name="$(basename "$d")"
   upstream="$(wheel_upstream "$name" || true)"
@@ -108,9 +81,6 @@ for d in "${SKILL_DIRS[@]}"; do
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$d" ]; then
     continue
   elif [ -L "$dest" ]; then
-    # An existing link is ours to repoint: relative paths, a moved clone and
-    # the wheel hand-off must not leave a backup chain behind. But an upstream
-    # that vanished must fail loud, not become a dangling link.
     if [ ! -e "$d" ]; then
       echo "refusing to link $dest -> $d: target does not exist" >&2
       exit 1
@@ -124,12 +94,6 @@ for d in "${SKILL_DIRS[@]}"; do
   fi
 done
 echo "skills linked -> $SKILLS"
-
-# merge hook + trust it (python stdlib only; no jq).
-# Codex refuses to run an untrusted hook and normally wants you to press
-# "trust" in the TUI (/hooks). We write the same trust record it would write:
-# hooks.state."<hooks.json>:user_prompt_submit:<i>:0".trusted_hash = sha256 of the
-# canonical JSON identity (see codex-rs hooks/src/engine/discovery.rs hook_hash).
 python3 - "$HERE" "$CODEX" <<'EOF'
 import hashlib, json, os, re, shlex, shutil, sys
 here, codex = sys.argv[1], sys.argv[2]
@@ -267,11 +231,7 @@ if config_changed:
 else:
     print("hook trust already current")
 EOF
-
-# Upsert, not append-once: the old marker check froze AGENTS.md at first install,
-# so rule updates never reached existing Codex users. Text outside the fence is kept.
 python3 "$HERE/router/agents_block.py" "$A" "$HERE/AGENTS.md"
-# --- smoke tests (A4/E3) ---
 PY="$(command -v python3)"
 _GUARD="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","guard_dangerous.py"))' "$HERE")"
 _ROUTER="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","genie_router.py"))' "$HERE")"
@@ -298,7 +258,6 @@ if [ -f "$_ROUTER" ]; then
     && echo "prefs smoke test: PASS" \
     || { echo "prefs smoke test: FAILED"; exit 1; }
 fi
-# Other installed tools doing a Genie job: list now, ask on the first prompt.
 "$PY" "$HERE/router/overlap.py" 2>/dev/null | "$PY" -c '
 import json, sys
 found = json.load(sys.stdin)

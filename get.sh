@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# Genie Harness: install or update in one line, for whichever hosts are on this machine.
-#   curl -fsSL https://raw.githubusercontent.com/royalskynet/genie-harness/main/get.sh | bash
-#   curl -fsSL .../get.sh | bash -s -- --all        # full install
-# Args: [claude|codex] (default: every host found)  [--all]  [-y|--yes]
-#
-# Genie itself: installed when missing, updated when behind, skipped when already latest.
-#   Claude Code updates go through router/safe_update.py (old version kept for open sessions).
-# Add-ons, each its own repo: wheel (prior-art search behind $wheel and the wheel gate),
-#   fixindex (personal fix log), ponytail (minimal-code mode).
-#   Default: asks one by one for each add-on that is missing; installed ones are left alone.
-#   --all:   installs every missing add-on without asking; for installed ones (Genie too) asks
-#            before updating, and skips what is already latest.
-#   -y:      yes to every question.
-# Questions are read from the terminal, so they work under curl | bash. With no terminal
-# (CI, an agent running it), default mode installs no add-on and --all answers yes.
 set -euo pipefail
 REPO=royalskynet/genie-harness
 KEY=genie-harness@genie-harness
@@ -35,10 +20,6 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-
-# Optional audited mode. Verify a Git-generated archive before touching HOME.
-# No updater is executed: the approved tree's installer performs both install
-# and refresh. Add-ons are outside this checksum and deliberately excluded.
 pinned_install() {
   if ! [[ "$revision" =~ ^[0-9a-f]{40}$ && "$checksum" =~ ^[0-9a-f]{64}$ ]]; then
     echo "genie: --revision requires a full lowercase commit SHA and --sha256 a SHA-256 of git -c tar.umask=0000 archive --format=tar COMMIT" >&2
@@ -73,7 +54,6 @@ PYHASH
   git -C "$staging/repo" checkout -q --detach "$revision"
   target="$HOME/genie-harness"
   if [ -e "$target" ]; then
-    # Preserve local and untracked files. No FETCH_HEAD code is executed.
     [ -d "$target/.git" ] || { echo "genie: target is not a git checkout" >&2; exit 1; }
     [ -z "$(git -C "$target" status --porcelain --untracked-files=all)" ] || {
       echo "genie: target has local files or edits; installation untouched" >&2; exit 1;
@@ -89,17 +69,13 @@ PYHASH
   bash "$target/install.sh"
   echo "genie: Codex installed at approved revision $revision (add-ons excluded)"
 }
-
 if [ "$pinned" = 1 ]; then
   pinned_install
   exit 0
 fi
-
 has_claude() { [ "$want" = claude ] || { [ "$want" = auto ] && command -v claude >/dev/null; }; }
 has_codex() { [ "$want" = codex ] || { [ "$want" = auto ] && { command -v codex >/dev/null || [ -d "$HOME/genie-harness/.git" ]; }; }; }
 say() { echo "genie: $*"; }
-
-# ask <question> <answer with no terminal: y|n>. The terminal default is yes (Enter).
 ask() {
   [ "$yes" = 1 ] && return 0
   local a
@@ -110,12 +86,9 @@ ask() {
   fi
   [ "$2" = y ]
 }
-
 json_has() {  # json_has <file> <python expr on d>: exit 0 when the expression is truthy
   [ -f "$1" ] && python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if ($2) else 1)" "$1"
 }
-
-# plugin_state <name@marketplace>: prints missing, latest or behind. Refreshes the marketplace first.
 plugin_state() {
   local key="$1" mkt="${1#*@}"
   json_has "$PLUGINS/installed_plugins.json" "d.get('plugins',{}).get('$key')" || { echo missing; return; }
@@ -137,16 +110,12 @@ except (OSError, KeyError, StopIteration, ValueError):
 print("latest" if latest and have == {latest} else "behind")
 PY
 }
-
-# git_state <dir>: missing, latest or behind (fetches first).
 git_state() {
   [ -d "$1/.git" ] || { echo missing; return; }
   git -C "$1" fetch -q 2>/dev/null || true
   local n; n=$(git -C "$1" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
   if [ "${n:-0}" -gt 0 ]; then echo behind; else echo latest; fi
 }
-
-# handle <label> <state> <what it is> <install fn> <update fn>: the one place the modes differ.
 handle() {
   local label="$1" state="$2" what="$3"
   case "$state" in
@@ -160,10 +129,7 @@ handle() {
       else say "$label update skipped"; fi ;;
   esac
 }
-
 genie_loc() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['genie-harness']['installLocation'])" "$PLUGINS/known_marketplaces.json"; }
-
-# --- Genie on Claude Code ---
 claude_genie_install() {
   json_has "$PLUGINS/known_marketplaces.json" "'genie-harness' in d" || claude plugin marketplace add "$REPO"
   claude plugin install "$KEY"
@@ -182,8 +148,6 @@ do_claude_genie() {
       else say "Genie (Claude Code) update skipped"; fi ;;
   esac
 }
-
-# --- Genie on Codex ---
 CODEX_DIR="$HOME/genie-harness"
 codex_genie_install() {
   git clone -q "https://github.com/$REPO" "$CODEX_DIR"
@@ -199,7 +163,6 @@ codex_genie_complete() {
   if [ -f "$codex/.genie-install-revision" ]; then
     [ "$(cat "$codex/.genie-install-revision")" = "$(git -C "$CODEX_DIR" rev-parse HEAD)" ] || return 1
   fi
-  # Pre-marker installs count as complete only when every managed hook is present.
   json_has "$codex/hooks.json" "all(
     any(script in h.get('command', '')
         for entry in d.get('hooks', {}).get(event, []) for h in entry.get('hooks', []))
@@ -216,14 +179,11 @@ do_codex_genie() {
   elif [ "$full" = 0 ] || ask "Genie (Codex) has an update. Update it?" y; then codex_genie_update
   else say "Genie (Codex) update skipped"; fi
 }
-
-# --- wheel ---
 WHEEL_DIR="${GENIE_WHEEL_UPSTREAM:-$HOME/dev/wheel}"
 own_wheel() { [ -e "$HOME/.claude/skills/wheel" ] || [ -e "$HOME/.claude/commands/wheel.md" ]; }
 wheel_install() {
   mkdir -p "$(dirname "$WHEEL_DIR")"
   git clone -q https://github.com/royalskynet/wheel-it "$WHEEL_DIR"
-  # Claude Code: a user skill, unless the user already has one. Codex: install.sh links it.
   if has_claude && ! own_wheel; then
     mkdir -p "$HOME/.claude/skills" && ln -s "$WHEEL_DIR/skills/wheel" "$HOME/.claude/skills/wheel"
   fi
@@ -237,8 +197,6 @@ wheel_state() {
   if [ "$s" = missing ] && has_claude && own_wheel; then s=latest; fi  # the user's own wheel counts
   echo "$s"
 }
-
-# --- fixindex ---
 FIX_DIR="$HOME/dev/fixindex"
 if command -v fixindex >/dev/null; then  # follow an existing install to its clone
   d=$(dirname "$(readlink -f "$(command -v fixindex)" 2>/dev/null || command -v fixindex)")
@@ -261,8 +219,6 @@ fixindex_state() {
   if [ "$s" = missing ] && command -v fixindex >/dev/null; then s=latest; fi  # installed some other way
   echo "$s"
 }
-
-# --- ponytail ---
 ponytail_install() {
   if has_claude; then
     json_has "$PLUGINS/known_marketplaces.json" "'ponytail' in d" || claude plugin marketplace add DietrichGebert/ponytail
@@ -283,21 +239,16 @@ ponytail_state() {
   elif ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/*/ponytail >/dev/null 2>&1; then echo latest  # Codex updates it from /plugins
   else echo missing; fi
 }
-
 main() {
   if ! has_claude && ! has_codex; then
     echo "genie: neither claude nor codex found on PATH. Install one first, or pass claude / codex." >&2
     exit 1
   fi
   if has_claude; then do_claude_genie; fi
-  # Add-ons before Codex: its install.sh links wheel only if the clone is already there.
   handle wheel "$(wheel_state)" "finds existing tools before building, used by \$wheel" wheel_install wheel_update
   handle fixindex "$(fixindex_state)" "a personal fix log, looked up when something breaks" fixindex_install fixindex_update
   handle ponytail "$(ponytail_state)" "keeps the code the model writes minimal" ponytail_install ponytail_update
   if has_codex; then do_codex_genie; fi
 }
-
-# Run only after the whole script is read (curl | bash), with stdin off the pipe.
-# fd 3 is the answer source for ask(): the terminal, or GENIE_TTY in tests.
 if { exec 3<"$TTY"; } 2>/dev/null; then :; fi
 main </dev/null

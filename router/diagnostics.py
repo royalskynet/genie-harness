@@ -1,21 +1,12 @@
-"""Bounded, payload-free fail-open diagnostics; never part of hook output."""
 import fcntl
 import json
 import os
 from pathlib import Path
 import time
-
 INTERVAL = 300
 MAX_BYTES = 32768
 MAX_KEYS = 48
-
-
 def record(hook, stage, error):
-    """Count failures; publish a summary at most once per key per five minutes.
-
-    ponytail: bounded local counters, not a telemetry service. Lock contention
-    drops diagnostics rather than delaying a hook. No messages or input stored.
-    """
     try:
         target = os.environ.get('GENIE_DIAGNOSTICS')
         if target == '0':
@@ -32,7 +23,6 @@ def record(hook, stage, error):
             except (ValueError, TypeError):
                 data = {}
             version = json.loads((Path(__file__).resolve().parents[1] / '.claude-plugin/plugin.json').read_text())['version']
-            # Only trusted call-site labels and exception class names; never str(error).
             key = '|'.join((hook[:40], stage[:40], type(error).__name__[:80], str(version)[:40]))
             now = time.time()
             item = data.get(key, {})

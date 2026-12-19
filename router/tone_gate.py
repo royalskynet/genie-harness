@@ -1,30 +1,12 @@
 #!/usr/bin/env python3
-"""Genie Tone Gate — Claude Code `Stop` hook: spot-check the final reply for
-Chinese AI-tone patterns and hand a note to the next turn.
-
-The patterns are the ones a paired human/AI study found reliably higher in AI
-Chinese (same topic, same facts, same length; larashero3-dotcom/lieflat-less-ai-tone).
-The regexes here are written from those findings, not copied from that repo.
-Only shapes a regex can see are checked: the "not X but Y" turn, conclusion
-colons, stock openers, topic shells, 3+ items strung with 、, and dashes.
-
-Never blocks: a style note is not worth a round the user can see. It goes
-through defer.py, so the model reads it before its next reply; with no session
-id it is dropped. Skipped when the `humanize` block is off. Fails OPEN.
-Claude Code only (Codex has no Stop hook here).
-"""
 import json
 import re
 import sys
-
 import defer
 import gate_log
 import prefs
-
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
-# Markdown list items and table rows list things on purpose.
 LISTY = re.compile(r"^\s*(?:[-*+|]|\d+[.)])")
-
 CHECKS = [
     ("不是X而是Y", re.compile(
         r"(?:不是|並非|并非|與其說|与其说)[^，。！？；\n]{1,20}[，,]?\s*(?:而是|不如說|不如说)"
@@ -37,15 +19,10 @@ CHECKS = [
     ("話題殼", re.compile(
         r"(?:對於|对于)[^，。！？\n]{2,15}(?:來說|来说)|就[^，。！？\n]{2,15}而言")),
 ]
-# 4+ items joined by 、 inside one clause. Three is everyday technical listing
-# (measured: 11% of real replies hit at 3, mostly file or option lists).
 CLAUSE = re.compile(r"[，,。！？；;\n]")
 DASH = re.compile(r"——|—")
 CJK = re.compile(r"[一-鿿]")
-
-
 def scan(text):
-    """[(name, example)] for each pattern found; [] when clean or not Chinese."""
     body = CODE.sub("", str(text or ""))
     lines = [ln for ln in body.splitlines() if not LISTY.match(ln)]
     prose = "\n".join(lines)
@@ -62,18 +39,13 @@ def scan(text):
             hits.append(("頓號連排", clause.strip()[:30]))
             break
     dashes = len(DASH.findall(prose))
-    # Short replies: none. Long ones: at most 2, and under 2 per 1000 characters.
     if dashes and (cjk < 300 or dashes > max(2, cjk * 2 // 1000)):
         hits.append(("破折號", "%d 個／%d 字" % (dashes, cjk)))
     return hits
-
-
 def note(hits):
     parts = "；".join("%s「%s」" % (n, ex) for n, ex in hits[:4])
     return ("tone_gate: last reply hit AI-tone patterns: %s. Write the next reply "
             "without them (fixes in genie-humanizer); do not rewrite the last one." % parts)
-
-
 def main():
     kind = None
     try:
@@ -93,7 +65,5 @@ def main():
         kind = "fail_open"
     finally:
         gate_log.record("tone", "not_gated", kind=kind)
-
-
 if __name__ == "__main__":
     main()

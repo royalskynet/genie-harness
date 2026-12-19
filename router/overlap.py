@@ -1,36 +1,11 @@
 #!/usr/bin/env python3
-"""Find other installed tools that do a job Genie also does.
-
-Genie is a general harness, not a security suite and not the only way to find
-prior art. When a user already runs a dedicated tool for one of these jobs, two
-tools doing it means double warnings, contradictory tone, or one tool's denial
-masking the other's. So Genie does not fight: it notices, asks the user once who
-should own the job, and stands down on its side if the answer is "the other one".
-
-Detection is a cheap static scan, no network and no model, of the host Genie
-runs in (Claude Code sets CLAUDE_PLUGIN_ROOT for plugin hooks):
-  - Codex: hook commands in $CODEX_HOME/hooks.json, skill dirs in
-    ~/.agents/skills and $CODEX_HOME/skills
-  - Claude Code: hook commands in ~/.claude/settings.json, skill dirs in
-    ~/.claude/skills, plus enabledPlugins names (ponytail: a plugin's own
-    hooks are not read, so a plugin never counts as a guard; add when a
-    plugin-shipped guard is seen in the wild)
-Anything that resolves into the Genie checkout itself is ignored.
-
-ponytail: name-signature matching, so an unrecognised tool with a bland name is
-missed. Add its signature to SIGNATURES when that happens.
-"""
 import glob
 import json
 import os
 import re
 import shutil
 import sys
-
 GENIE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# Static capability descriptions, name signatures, advice, and companion text
-# are data; scan() and ownership logic stay in Python.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlap_data.json"),
           encoding="utf-8") as _data_file:
     OVERLAP_DATA = json.load(_data_file)
@@ -38,32 +13,13 @@ CAPS = OVERLAP_DATA["caps"]
 SIGNATURES = {k: re.compile(v, re.I) for k, v in OVERLAP_DATA["signatures"].items()}
 RECOMMEND = OVERLAP_DATA["recommend"]
 COEXIST = OVERLAP_DATA["coexist"]
-
-# Two kinds of overlap. ARBITRATE: both tools act on the same turn and fight, so
-# one has to own it. NOTIFY: they stack without fighting (a second opinion costs
-# a little noise, not a wrong outcome), so say it once and leave both running --
-# turning one off would cost the user a layer they may be the only one to have.
 NOTIFY = ("route", "done")
-
-# Who should go quiet here. Picking an owner is small and reversible, so that is
-# all a user is ever asked for; folding another tool's rules into Genie is a
-# checkout workflow and belongs upstream, not in an injected instruction.
-# COEXIST means no question, no owner, and nothing to turn off.
-
-# Which hook event can actually do the job: only PreToolUse blocks a command,
-# only UserPromptSubmit sees the message before the reply, only Stop sees the end.
 _EVENTS = {"guard": ("PreToolUse",), "research": None, "style": None,
            "route": ("UserPromptSubmit",), "done": ("Stop",)}
-
-
 def codex_home():
     return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
-
-
 def on_claude():
     return bool(os.environ.get("CLAUDE_PLUGIN_ROOT"))
-
-
 def hooks_file(home=None):
     if home:
         return os.path.join(home, "hooks.json")
@@ -71,41 +27,26 @@ def hooks_file(home=None):
         return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
                             "settings.json")
     return os.path.join(codex_home(), "hooks.json")
-
-
 def skill_dirs():
     if on_claude():
         return [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
                              "skills")]
     return [os.path.expanduser("~/.agents/skills"), os.path.join(codex_home(), "skills")]
-
-
 def _is_genie(path):
     try:
         return os.path.realpath(path).startswith(os.path.realpath(GENIE_DIR) + os.sep)
     except Exception:
         return False
-
-
 def wheel_upstream():
-    """The wheel skill Genie links to: royalskynet/wheel-it, cloned at
-    ~/dev/wheel. GENIE_WHEEL_UPSTREAM overrides it (same env var as
-    install.sh). Returns the SKILL.md path whether or not it exists."""
     repo = os.environ.get("GENIE_WHEEL_UPSTREAM") or os.path.join(
         os.path.expanduser("~"), "dev", "wheel")  # same default as install.sh
     return os.path.join(repo, "skills", "wheel", "SKILL.md")
-
-
 def _name(text, rx):
-    """The path segment containing the match, without extension: a stable name."""
     for seg in re.split(r"[\s/\\'\"]+", text):
         if rx.search(seg):
             return re.sub(r"\.(js|mjs|ts|py|sh)$", "", seg).lower()
     return ""
-
-
 def scan(home=None, dirs=None):
-    """-> {cap: sorted list of other tools}. Never raises."""
     found = {c: set() for c in CAPS}
     try:
         with open(hooks_file(home), encoding="utf-8") as fh:
@@ -137,8 +78,6 @@ def scan(home=None, dirs=None):
             if n.lower() == "wheel":  # a copy of Genie's own skill: duplicates() reports it
                 continue
             for cap, rx in SIGNATURES.items():
-                # A skill cannot block a command, inject into every turn, or run at Stop:
-                # those jobs need a hook, so only a hook counts as another owner of them.
                 if _EVENTS[cap] is None and rx.search(n):
                     found[cap].add(n.lower())
     for n in plugins:
@@ -147,32 +86,15 @@ def scan(home=None, dirs=None):
                 if _EVENTS[cap] is None and rx.search(n):
                     found[cap].add(n.lower())
     return {c: sorted(v) for c, v in found.items() if v}
-
-
 WHEEL_REGISTRY = os.path.expanduser("~/.wheel/registry.tsv")
-
-
 def wheel_skill_cli():
-    """Where the linked wheel skill keeps its registry CLI."""
     return os.path.join(os.path.dirname(wheel_upstream()), "scripts", "wheel_registry.py")
-
-
 def registry_cli():
-    """-> a command list that runs the wheel CLI, or None when only the grep fallback exists.
-
-    Genie prefers the tree the skill itself ships: one grammar for both hosts, and
-    the step-0 reader is no longer a separate implementation that can disagree
-    with the writer. The commands are split because the skill path may contain
-    spaces; callers run the list, never a shell string.
-    """
     path = os.path.realpath(wheel_skill_cli())
     if not os.path.isfile(path):
         return None
     return [sys.executable, path]
-
-
 def wheel_available(dirs=None, cwd=None, host=None):
-    """True when some form of the wheel skill or command is installed here."""
     try:
         if os.path.isfile(wheel_upstream()) or registry_cli() is not None:
             return True
@@ -196,24 +118,11 @@ def wheel_available(dirs=None, cwd=None, host=None):
     except Exception:
         pass
     return False
-
-
 def legacy_registries():
-    """Other places an older or private wheel kept its cards."""
     claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     return [os.path.join(claude, "wheel", "registry.tsv"),
             os.path.join(codex_home(), "wheel", "registry.tsv")]
-
-
 def _same_skill(path):
-    """True when `path` and the wheel skill Genie links are the same skill.
-
-    A symlink to our own folder resolves under GENIE_DIR. A symlink to the
-    upstream repo does not, but it is still the one skill, and flagging it as a
-    drifting copy would tell the user to "diff and delete" the very tree Genie
-    runs. Same file, not just same content: two independent checkouts of the same
-    repo can drift.
-    """
     if _is_genie(path):
         return True
     ours = wheel_upstream()
@@ -222,15 +131,7 @@ def _same_skill(path):
         return os.path.isfile(ours) and os.path.isfile(theirs) and os.path.samefile(ours, theirs)
     except Exception:
         return False
-
-
 def duplicates(dirs=None):
-    """-> [(key, message)] for copies of Genie's own parts outside the checkout.
-
-    Not an overlap: a second copy of $wheel is not another tool to hand the job
-    to, it is the same tool drifting apart, with wheel cards split across two
-    registries so step 0 misses old decisions. Never raises.
-    """
     out = []
     for d in dirs if dirs is not None else skill_dirs():
         p = os.path.join(d, "wheel")
@@ -244,8 +145,6 @@ def duplicates(dirs=None):
                             "that same skill (show the exact path, wait for a yes)" % p))
         except Exception:
             pass
-        # A /wheel command shim wins over the skill of the same name, so the
-        # wheel Genie links never runs and its local notes drift in the shim.
         cmd = os.path.join(os.path.dirname(d), "commands", "wheel.md")
         try:
             if os.path.isfile(cmd):
@@ -267,16 +166,8 @@ def duplicates(dirs=None):
         except Exception:
             pass
     return out
-
-
-# Tools Genie works better next to but never installs: a new device should not
-# inherit one person's setup. Suggested once, on the first run, only if absent.
 COMPANIONS = [tuple(row) for row in OVERLAP_DATA["companions"]]
-
-
 def missing_companions(found):
-    """-> [(name, why, how)] for companions not on PATH, not seen by scan(), and
-    not in Codex's plugin cache."""
     names = {n for v in found.values() for n in v}
     out = []
     for name, why, how in COMPANIONS:
@@ -285,7 +176,5 @@ def missing_companions(found):
             continue
         out.append((name, why, how))
     return out
-
-
 if __name__ == "__main__":
     print(json.dumps(scan(), indent=2))

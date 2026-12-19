@@ -4,7 +4,7 @@
 Three scenarios:
 1. Real repo runs -> stdout empty (PASS)
 2. Copy repo, replace guard_dangerous.py with minimal stub -> output contains 'guard'
-3. Copy repo, delete router/done_gate.py -> output contains 'hooks'
+3. Copy repo, delete router/stop_gate.py -> output contains 'hooks'
 """
 import json
 import os
@@ -65,22 +65,22 @@ def test_broken_guard():
     return None
 
 
-def test_missing_done_gate():
-    """③ Copy repo, delete router/done_gate.py -> output contains 'hooks'."""
+def test_missing_stop_gate():
+    """③ Copy repo, delete router/stop_gate.py -> output contains 'hooks'."""
     with tempfile.TemporaryDirectory(prefix="genie-test-") as tmpdir:
         # Copy router/ and claude/
         shutil.copytree(os.path.join(ROOT, "router"), os.path.join(tmpdir, "router"))
         shutil.copytree(os.path.join(ROOT, "claude"), os.path.join(tmpdir, "claude"))
 
-        # Delete done_gate.py (referenced in hooks.json)
-        done_gate_path = os.path.join(tmpdir, "router", "done_gate.py")
-        os.unlink(done_gate_path)
+        # Delete stop_gate.py (referenced in hooks.json)
+        stop_gate_path = os.path.join(tmpdir, "router", "stop_gate.py")
+        os.unlink(stop_gate_path)
 
         rc, out, err = run_selftest(tmpdir)
         if rc != 0:
-            return f"missing done_gate: rc={rc}, stderr={err.strip()[:200]}"
+            return f"missing stop_gate: rc={rc}, stderr={err.strip()[:200]}"
         if "hooks" not in out:
-            return f"missing done_gate: expected 'hooks' in output, got: {out.strip()[:200]}"
+            return f"missing stop_gate: expected 'hooks' in output, got: {out.strip()[:200]}"
     return None
 
 
@@ -127,8 +127,8 @@ def main():
     if err:
         fails.append(err)
 
-    # Test 3: Missing done_gate.py
-    err = test_missing_done_gate()
+    # Test 3: Missing stop_gate.py
+    err = test_missing_stop_gate()
     if err:
         fails.append(err)
 

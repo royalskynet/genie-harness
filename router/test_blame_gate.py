@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check for the blame gate. Run: python3 router/test_blame_gate.py
+"""Self-check for the Stop dispatcher. Run: python3 router/test_stop_gate.py
 
 MUST_BLOCK: replies that pin a failure on the model or a timeout and stop there.
 MUST_PASS: replies that mention a model or timeout without blaming it, or that
@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "blame_gate.py")
+GATE = os.path.join(HERE, "stop_gate.py")
 
 MUST_BLOCK = [
     "失敗是因為模型太弱，換個更強的模型應該就好。",
@@ -74,8 +74,8 @@ def main():
             fails.append("MALFORMED NOT SAFE: %r" % junk)
     with open(os.path.join(HERE, "..", "claude", "hooks.json"), encoding="utf-8") as fh:
         stops = json.load(fh)["hooks"].get("Stop", [])
-    if not any("blame_gate.py" in h["command"] for m in stops for h in m["hooks"]):
-        fails.append("claude/hooks.json Stop hook does not reference blame_gate.py")
+    if not any("stop_gate.py" in h["command"] for m in stops for h in m["hooks"]):
+        fails.append("claude/hooks.json Stop hook does not reference stop_gate.py")
     if fails:
         print("FAIL (%d):" % len(fails))
         for f in fails:

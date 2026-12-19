@@ -247,6 +247,38 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(os.readlink(skill_root / "wheel"), str(upstream))
         self.assertTrue((skill_root / "wheel" / "SKILL.md").exists())
 
+    def test_smoke_tests_do_not_create_user_genie_state(self):
+        repo = self.make_repo(self.root / "smoke-isolation")
+        (repo / "router" / "guard_dangerous.py").write_text(
+            "import json, os\n"
+            "if os.environ.get('GENIE_GATE_LOG') != '0':\n"
+            " p = os.path.expanduser(os.environ.get('GENIE_GATE_LOG') or '~/.genie/gates.jsonl')\n"
+            " os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'w').write('{}')\n"
+            "print(json.dumps({'permissionDecision': 'deny'}))\n",
+            encoding="utf-8")
+        (repo / "router" / "genie_router.py").write_text(
+            "import os\n"
+            "def put(path):\n"
+            " os.makedirs(os.path.dirname(path), exist_ok=True); open(path, 'w').write('{}')\n"
+            "put(os.environ.get('GENIE_PREFS') or os.path.expanduser('~/.genie/prefs.json'))\n"
+            "if os.environ.get('GENIE_LOG') != '0':\n"
+            " put(os.environ.get('GENIE_LOG') or os.path.expanduser('~/.genie/route.log'))\n"
+            "os.makedirs(os.environ.get('GENIE_STATE_DIR') or os.path.expanduser('~/.genie/state'), exist_ok=True)\n"
+            "print('genie: intent=execute_request\\ngenie-explain')\n",
+            encoding="utf-8")
+        home, codex = self.root / "home", self.root / "codex"
+        home.mkdir()
+        codex.mkdir()
+
+        result = self.run_install(repo, home, codex)
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for smoke in ("guard smoke test: PASS", "router smoke test: PASS", "prefs smoke test: PASS"):
+            self.assertIn(smoke, result.stdout)
+        genie = home / ".genie"
+        for leaked in ("prefs.json", "route.log", "gates.jsonl", "state"):
+            self.assertFalse((genie / leaked).exists(), f"installer smoke leaked {leaked}")
+
     def test_no_numpy_installs_anyway_and_prints_usable_user_install_command(self):
         # numpy is optional: the router falls back to keywords, so a user who
         # never installs Python packages still gets every hook.

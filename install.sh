@@ -275,21 +275,25 @@ python3 "$HERE/router/agents_block.py" "$A" "$HERE/AGENTS.md"
 PY="$(command -v python3)"
 _GUARD="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","guard_dangerous.py"))' "$HERE")"
 _ROUTER="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","genie_router.py"))' "$HERE")"
+SMOKE_TMP="$(mktemp -d)"
+export GENIE_STATE_DIR="$SMOKE_TMP/state" GENIE_LOG=0 GENIE_ROUTE_EXT=0 GENIE_GATE_LOG=0
 if [ -f "$_GUARD" ]; then
-  echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}' | "$PY" "$_GUARD" \
+  echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}' \
+    | GENIE_PREFS="$SMOKE_TMP/guard-prefs.json" "$PY" "$_GUARD" \
     | grep -q '"permissionDecision": "deny"' \
     && echo "guard smoke test: PASS" \
     || { echo "guard smoke test: FAILED"; exit 1; }
 fi
 if [ -f "$_ROUTER" ]; then
-  echo '{"prompt":"幫我把專案跑起來"}' | "$PY" "$_ROUTER" \
+  echo '{"prompt":"幫我把專案跑起來"}' \
+    | GENIE_PREFS="$SMOKE_TMP/router-prefs.json" "$PY" "$_ROUTER" \
     | grep -q "genie: intent=" \
     && echo "router smoke test: PASS" \
     || { echo "router smoke test: FAILED"; exit 1; }
 fi
 if [ -f "$_ROUTER" ]; then
   echo '{"prompt":"什麼是 hook"}' \
-    | GENIE_PREFS="$(mktemp -d)/prefs.json" "$PY" "$_ROUTER" \
+    | GENIE_PREFS="$SMOKE_TMP/explain-prefs.json" "$PY" "$_ROUTER" \
     | grep -q "genie-explain" \
     && echo "prefs smoke test: PASS" \
     || { echo "prefs smoke test: FAILED"; exit 1; }

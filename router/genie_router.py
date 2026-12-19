@@ -208,6 +208,19 @@ def confidence(intent, score, why):
 LOG_MAX_BYTES = 1024 * 1024
 SECRET_RUN = re.compile(ROUTE_DATA["secret_run"])
 SECRET_SHAPES = [re.compile(p) for p in ROUTE_DATA["secret_shapes"]]
+SECRET_BLOCK = re.compile(ROUTE_DATA["secret_block"])
+def redact(text):
+    """Mask every span any secret rule matches in the original text (overlaps merged); truncate only afterwards."""
+    text = text or ""
+    spans = sorted((m.start(), m.end()) for p in [SECRET_BLOCK] + SECRET_SHAPES + [SECRET_RUN] for m in p.finditer(text))
+    out, pos = [], 0
+    for start, end in spans:
+        if start < pos:
+            if end > pos: pos = end
+            continue
+        out.append(text[pos:start]); out.append("[REDACTED]"); pos = end
+    out.append(text[pos:])
+    return "".join(out)
 def log_path():
     env = os.environ.get("GENIE_LOG")
     if env == "0": return None
@@ -223,7 +236,7 @@ def log_route(text, intent, score, via, conf, ext=None):
     try:
         path = log_path()
         if not path: return
-        clean = SECRET_RUN.sub("[REDACTED]", (text or "")[:200])
+        clean = redact(text)[:200]
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "intent": intent, "score": round(float(score), 2), "via": via, "conf": conf, "text": clean}
         if ext is not None:
             rec["ext"] = ext

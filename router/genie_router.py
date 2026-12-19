@@ -506,7 +506,7 @@ def wheel_ref(res, host, cwd=None):
     try:
         sys.path.insert(0, HERE)
         import overlap
-        if not overlap.wheel_available(cwd=cwd):
+        if not overlap.wheel_available(cwd=cwd, host=host):
             return ""
     except Exception:
         return ""

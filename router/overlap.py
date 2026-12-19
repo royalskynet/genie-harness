@@ -171,27 +171,27 @@ def registry_cli():
     return [sys.executable, path]
 
 
-def wheel_available(dirs=None, cwd=None):
-    """True when some form of the wheel skill or command is installed here.
-
-    Claude Code can load project skills from `.claude/skills`; Codex-style
-    installs use project `.agents/skills` / `.codex/skills`. Hooks carry the
-    project root as `cwd`, so availability has to include it, not only home."""
+def wheel_available(dirs=None, cwd=None, host=None):
+    """True when some form of the wheel skill or command is installed here."""
     try:
         if os.path.isfile(wheel_upstream()) or registry_cli() is not None:
             return True
         scan_dirs = list(dirs if dirs is not None else skill_dirs())
         root = os.path.abspath(os.path.expanduser(cwd)) if cwd else ""
+        claude_host = host == "claude" or (host is None and on_claude())
         if root:
-            scan_dirs.extend(os.path.join(root, d, "skills")
-                             for d in (".claude", ".agents", ".codex"))
+            if claude_host:
+                scan_dirs.append(os.path.join(root, ".claude", "skills"))
+            else:
+                scan_dirs.extend(os.path.join(root, d, "skills")
+                                 for d in (".agents", ".codex"))
         for d in scan_dirs:
             if os.path.exists(os.path.join(d, "wheel")):
                 return True
         claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
         if os.path.isfile(os.path.join(claude, "commands", "wheel.md")):
             return True
-        if root and os.path.isfile(os.path.join(root, ".claude", "commands", "wheel.md")):
+        if root and claude_host and os.path.isfile(os.path.join(root, ".claude", "commands", "wheel.md")):
             return True
     except Exception:
         pass

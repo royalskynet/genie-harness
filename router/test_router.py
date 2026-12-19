@@ -602,9 +602,9 @@ def test_missing_wheel_never_leaves_a_placeholder(fails):
                    CODEX_HOME=os.path.join(home, ".codex"))
         script = os.path.join(HERE, "genie_router.py")
 
-        def hook_ctx(prompt, cwd=""):
+        def hook_ctx(prompt, cwd="", host="codex"):
             payload = {"prompt": prompt, "session_id": "missing-wheel", "cwd": cwd or td}
-            p = subprocess.run([sys.executable, script, "--host", "codex"],
+            p = subprocess.run([sys.executable, script, "--host", host],
                                input=json.dumps(payload, ensure_ascii=False),
                                capture_output=True, text=True, env=env, timeout=30)
             if p.returncode != 0:
@@ -636,9 +636,17 @@ def test_missing_wheel_never_leaves_a_placeholder(fails):
         project = os.path.join(td, "project")
         os.makedirs(os.path.join(project, ".claude", "skills", "wheel"))
         open(os.path.join(project, ".claude", "skills", "wheel", "SKILL.md"), "w").close()
-        local = hook_ctx("幫我做一個網站", project)
-        if "$wheel" not in local:
-            fails.append("project-local wheel is not visible to the router: %r" % local[:220])
+        claude_local = hook_ctx("幫我做一個網站", project, "claude")
+        if "wheel skill (/wheel)" not in claude_local:
+            fails.append("Claude project-local wheel is not visible to the router: %r" % claude_local[:220])
+        codex_cross = hook_ctx("幫我做一個網站", project, "codex")
+        if "$wheel" in codex_cross:
+            fails.append("Codex treats a Claude-only project skill as installed: %r" % codex_cross[:220])
+        os.makedirs(os.path.join(project, ".agents", "skills", "wheel"))
+        open(os.path.join(project, ".agents", "skills", "wheel", "SKILL.md"), "w").close()
+        codex_local = hook_ctx("幫我做一個網站", project, "codex")
+        if "$wheel" not in codex_local:
+            fails.append("Codex project-local wheel is not visible to the router: %r" % codex_local[:220])
 
 
 def test_bad_envelope_is_not_a_prompt(fails):

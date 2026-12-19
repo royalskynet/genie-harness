@@ -240,8 +240,9 @@ def main():
         payload = call("Write", {"file_path": new_file})
         payload["cwd"] = project
         res, _ = run(payload, state,
-                     {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere")})
-        check("project-local wheel arms the gate", denied(res))
+                     {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere"),
+                      "CLAUDE_PLUGIN_ROOT": os.path.join(td, "plugin")})
+        check("Claude project-local wheel arms the gate", denied(res))
 
         # ── kill switch ──
         state = os.path.join(td, "s_off")

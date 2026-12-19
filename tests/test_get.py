@@ -189,7 +189,7 @@ class PinnedGetTest(unittest.TestCase):
         self.home.mkdir()
         self.source = self.base / 'source'
         self.real_git = shutil.which('git')
-        self.env = dict(os.environ, HOME=str(self.home), GIT_CONFIG_GLOBAL='/dev/null',
+        self.env = dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null',
                         GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Test',
                         GIT_AUTHOR_EMAIL='test@example.invalid', GIT_COMMITTER_NAME='Test',
                         GIT_COMMITTER_EMAIL='test@example.invalid')

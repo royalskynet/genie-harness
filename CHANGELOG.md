@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## 0.7.2 — 2026-12-20
+
+- 測試、安裝自檢與 session 啟動自檢不再寫入使用者真正的 `~/.genie`（diagnostics、route.log、gates.jsonl、prefs.json）；先前 diagnostics 的例外次數與 route.log 裡的假金鑰大多來自測試。 · Tests, installer self-checks, and the session-start self-check no longer write to the user's real `~/.genie` (diagnostics, route.log, gates.jsonl, prefs.json); most earlier diagnostics counts and the fake keys in route.log came from the test suite.
+
 ## 0.7.1 — 2026-12-20
 
 - route.log 的遮蔽補上所有已知金鑰形狀：AWS `AKIA…`、PEM 私鑰整塊，以及原本偵測得到卻沒遮的其他形狀；改成先遮蔽全文再截 200 字，跨過截斷點的金鑰不再漏出片段。 · route.log redaction now covers every known key shape (AWS `AKIA…`, whole PEM private-key blocks, and the other shapes the hook already detected but did not mask), and redacts the full prompt before the 200-character cut so a key straddling the cut no longer leaks a fragment.

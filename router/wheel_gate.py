@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json
 try:
-    from diagnostics import record as _diagnostic
+    from gate_common import diag_record as _diagnostic
 except Exception:
     def _diagnostic(*args):
         pass
@@ -13,13 +13,10 @@ import time
 from overlap import registry_cli, wheel_available
 try:
     import advisor as _advisor
-except Exception:
-    _advisor = None
+except Exception: _advisor = None
 def _advisor_note():
-    try:
-        note = _advisor.mention() if _advisor else ""
-    except Exception:
-        note = ""
+    try: note = _advisor.mention() if _advisor else ""
+    except Exception: note = ""
     return (" " + note) if note else ""
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 STALE_SECONDS = 6 * 3600
@@ -56,8 +53,7 @@ def open_gate(session_id):
         if not os.path.exists(path):  # keep the deny count of an open gate
             with open(path, "w") as f:
                 f.write("0")
-        else:
-            os.utime(path, None)
+        else: os.utime(path, None)
         glog("armed", session_id=session_id)
     except Exception as _error:
         _diagnostic('wheel_gate', 'open_gate', _error)
@@ -74,8 +70,7 @@ def mark_seen(session_id):
         _diagnostic('wheel_gate', 'mark_seen', _error)
         pass
 def fresh(path):
-    try:
-        return time.time() - os.stat(path).st_mtime <= STALE_SECONDS
+    try: return time.time() - os.stat(path).st_mtime <= STALE_SECONDS
     except Exception as _error:
         _diagnostic('wheel_gate', 'fresh', _error)
         return False
@@ -90,15 +85,13 @@ def research_off():
         _diagnostic('wheel_gate', 'research_off', _error)
         return True
 def clear_gate(session_id):
-    try:
-        os.unlink(gate_path(session_id))
+    try: os.unlink(gate_path(session_id))
     except Exception as _error:
         _diagnostic('wheel_gate', 'clear_gate', _error)
         pass
 def lookup_instruction():
     cli = registry_cli()
-    if cli is None:
-        return "Run the wheel skill (/wheel Quick)."
+    if cli is None: return "Run the wheel skill (/wheel Quick)."
     command = " ".join(shlex.quote(arg) for arg in cli)
     return 'Run this now: ' + command + ' find "<what you are building>" (or /wheel Quick).'
 def ran_wheel(tool_name, tool_input, cwd=""):
@@ -109,8 +102,7 @@ def ran_wheel(tool_name, tool_input, cwd=""):
                 return any(os.path.basename(arg) == "wheel_registry.py"
                            and os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg))))
                            for arg in shlex.split(command))
-            except ValueError:
-                return False
+            except ValueError: return False
         return ".wheel/registry.tsv" in command
     if tool_name in ("Skill", "SlashCommand"):
         text = " ".join(str(v) for v in tool_input.values() if isinstance(v, str))
@@ -127,16 +119,14 @@ def strings(value):
             yield from strings(v)
 def glog(result, session_id=None, tool=None):
     try:
-        import gate_log
-        gate_log.record("wheel", result, session_id=session_id, tool=tool)
-    except Exception:
-        pass
+        import gate_common
+        gate_common.gate_record("wheel", result, session_id=session_id, tool=tool)
+    except Exception: pass
 def shell_tokens(command):
     parts = re.split(r"&&|\|\||[;|\n]", command or "")
     for part in parts:
         part = part.strip()
-        if not part:
-            continue
+        if not part: continue
         try:
             yield shlex.split(part)
         except Exception:
@@ -151,57 +141,43 @@ def _args_after_options(args, valued=()):
         if arg in valued:
             skip = 1
             continue
-        if arg.startswith("-"):
-            continue
+        if arg.startswith("-"): continue
         out.append(arg)
     return out
 def install_command(command):
     for tokens in shell_tokens(command):
-        while tokens and ("=" in tokens[0] and not tokens[0].startswith("-") or tokens[0] in ("sudo", "env")):
-            tokens = tokens[1:]
-        if len(tokens) < 3:
-            continue
+        while tokens and ("=" in tokens[0] and not tokens[0].startswith("-") or tokens[0] in ("sudo", "env")): tokens = tokens[1:]
+        if len(tokens) < 3: continue
         exe, sub = tokens[0], tokens[1]
         if exe in ("npm", "pnpm", "yarn", "bun") and sub in ("install", "i", "add") \
                 and _args_after_options(tokens[2:]):
             return True
-        if exe in ("pip", "pip3") and sub == "install" and _args_after_options(tokens[2:], ("-r", "--requirement")):
-            return True
+        if exe in ("pip", "pip3") and sub == "install" and _args_after_options(tokens[2:], ("-r", "--requirement")): return True
         if exe in ("python", "python3") and len(tokens) >= 5 and tokens[1:3] == ["-m", "pip"] \
                 and tokens[3] == "install" and _args_after_options(tokens[4:], ("-r", "--requirement")):
             return True
-        if exe == "brew" and sub == "install" and _args_after_options(tokens[2:]):
-            return True
-        if exe == "cargo" and sub == "add" and _args_after_options(tokens[2:]):
-            return True
-        if exe == "go" and sub == "get" and _args_after_options(tokens[2:]):
-            return True
+        if exe == "brew" and sub == "install" and _args_after_options(tokens[2:]): return True
+        if exe == "cargo" and sub == "add" and _args_after_options(tokens[2:]): return True
+        if exe == "go" and sub == "get" and _args_after_options(tokens[2:]): return True
     return False
 def new_paths(tool_name, tool_input):
-    if tool_name == "Write":
-        return [str(tool_input.get("file_path") or "")]
+    if tool_name == "Write": return [str(tool_input.get("file_path") or "")]
     if tool_name == "Bash":
         cmd = str(tool_input.get("command") or "")
         return [p for line in cmd.splitlines() if HEREDOC.search(line)
                 for seg in SEGMENT.split(line) if HEREDOC.search(seg)
                 for p in REDIRECT.findall(seg)]
-    if tool_name == "apply_patch" or tool_name.endswith("apply_patch"):
-        return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
+    if tool_name == "apply_patch" or tool_name.endswith("apply_patch"): return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []
 def is_new(path, cwd):
-    if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path):
-        return False
+    if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path): return False
     full = os.path.expanduser(path)
-    if not os.path.isabs(full) and cwd:
-        full = os.path.join(cwd, full)
-    if DS_CLAUDE_ORDER.search(full) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)):
-        return False
+    if not os.path.isabs(full) and cwd: full = os.path.join(cwd, full)
+    if DS_CLAUDE_ORDER.search(full) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)): return False
     return not os.path.exists(full)
 def is_gated(tool_name, tool_input, cwd=""):
-    if tool_name == "ExitPlanMode":
-        return True
-    if tool_name == "Bash" and install_command(str(tool_input.get("command") or "")):
-        return True
+    if tool_name == "ExitPlanMode": return True
+    if tool_name == "Bash" and install_command(str(tool_input.get("command") or "")): return True
     return any(is_new(p, cwd) for p in new_paths(tool_name, tool_input))
 def deny_count(path):
     try:
@@ -214,8 +190,7 @@ def hook(raw):
     if os.environ.get("GENIE_WHEEL_GATE") == "0":
         glog("not_gated")
         return ""
-    try:
-        data = json.loads(raw or "{}")
+    try: data = json.loads(raw or "{}")
     except Exception as _error:
         _diagnostic('wheel_gate', 'hook', _error)
         glog("not_gated")
@@ -225,8 +200,7 @@ def hook(raw):
         return ""
     tool_name = data.get("tool_name") or ""
     tool_input = data.get("tool_input") or {}
-    if not isinstance(tool_input, dict):
-        tool_input = {}
+    if not isinstance(tool_input, dict): tool_input = {}
     session_id = data.get("session_id")
     cwd = str(data.get("cwd") or "")
     if not wheel_available(cwd=cwd):
@@ -241,8 +215,7 @@ def hook(raw):
         glog("not_gated", session_id, tool_name)
         return ""
     path = gate_path(session_id)
-    try:
-        mtime = os.stat(path).st_mtime
+    try: mtime = os.stat(path).st_mtime
     except Exception as _error:
         _diagnostic('wheel_gate', 'hook', _error)
         if tool_name == "ExitPlanMode" or os.environ.get("GENIE_WHEEL_FIRST") == "0" \
@@ -283,13 +256,10 @@ def deny(reason):
         "permissionDecisionReason": reason,
     }}, ensure_ascii=False)
 def main():
-    try:
-        out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
+    try: out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception as _error:
         _diagnostic('wheel_gate', 'main', _error)
         glog("not_gated")
         out = ""  # fail open
-    if out:
-        sys.stdout.write(out)
-if __name__ == "__main__":
-    main()
+    if out: sys.stdout.write(out)
+if __name__ == "__main__": main()

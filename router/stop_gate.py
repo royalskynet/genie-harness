@@ -18,13 +18,10 @@ def main():
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 gate.main()
-            if buf.getvalue():
-                outs.append(buf.getvalue())
-    finally:
-        sys.stdin = real_stdin
+            if buf.getvalue(): outs.append(buf.getvalue())
+    finally: sys.stdin = real_stdin
     if len(outs) > 1:
         reasons = [json.loads(out).get("reason", "") for out in outs]
         outs = [json.dumps({"decision": "block", "reason": "\n".join(reasons)})]
     sys.stdout.write("".join(outs))
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()

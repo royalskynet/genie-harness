@@ -2,8 +2,7 @@
 import json
 import re
 import sys
-import defer
-import gate_log
+import gate_common
 import prefs
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 LISTY = re.compile(r"^\s*(?:[-*+|]|\d+[.)])")
@@ -27,20 +26,17 @@ def scan(text):
     lines = [ln for ln in body.splitlines() if not LISTY.match(ln)]
     prose = "\n".join(lines)
     cjk = len(CJK.findall(prose))
-    if cjk < 20:
-        return []
+    if cjk < 20: return []
     hits = []
     for name, rx in CHECKS:
         m = rx.search(prose)
-        if m:
-            hits.append((name, m.group(0)))
+        if m: hits.append((name, m.group(0)))
     for clause in CLAUSE.split(prose):
         if clause.count("、") >= 3:
             hits.append(("頓號連排", clause.strip()[:30]))
             break
     dashes = len(DASH.findall(prose))
-    if dashes and (cjk < 300 or dashes > max(2, cjk * 2 // 1000)):
-        hits.append(("破折號", "%d 個／%d 字" % (dashes, cjk)))
+    if dashes and (cjk < 300 or dashes > max(2, cjk * 2 // 1000)): hits.append(("破折號", "%d 個／%d 字" % (dashes, cjk)))
     return hits
 def note(hits):
     parts = "；".join("%s「%s」" % (n, ex) for n, ex in hits[:4])
@@ -50,20 +46,12 @@ def main():
     kind = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
-        if not isinstance(data, dict) or data.get("stop_hook_active"):
-            return
-        if prefs.block_state("humanize", prefs.load()) == "off":
-            return
+        if not isinstance(data, dict) or data.get("stop_hook_active"): return
+        if prefs.block_state("humanize", prefs.load()) == "off": return
         text = data.get("last_assistant_message")
-        if text is None and data.get("transcript_path"):
-            import blame_gate
-            text = blame_gate.last_text(data["transcript_path"])
+        if text is None and data.get("transcript_path"): text = gate_common.last_assistant_text(data["transcript_path"])
         hits = scan(text)
-        if hits and defer.write(data.get("session_id"), "tone_gate", note(hits)):
-            kind = "deferred"
-    except Exception:
-        kind = "fail_open"
-    finally:
-        gate_log.record("tone", "not_gated", kind=kind)
-if __name__ == "__main__":
-    main()
+        if hits and gate_common.defer_write(data.get("session_id"), "tone_gate", note(hits)): kind = "deferred"
+    except Exception: kind = "fail_open"
+    finally: gate_common.gate_record("tone", "not_gated", kind=kind)
+if __name__ == "__main__": main()

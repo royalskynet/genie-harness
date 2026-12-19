@@ -11,8 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get("GENIE_MODEL_DIR", os.path.join(HERE, "model"))
 K = int(os.environ.get("GENIE_VOCAB_K", "100000"))
 def fetch(name, dst):
-    if os.path.exists(dst):
-        return
+    if os.path.exists(dst): return
     print("downloading", name, "...", flush=True)
     urllib.request.urlretrieve(BASE + name, dst + ".part")
     os.replace(dst + ".part", dst)
@@ -46,5 +45,4 @@ def main():
     os.remove(st)
     os.remove(tok_path)
     print("model ready:", OUT, "pieces=%d dim=%d" % q.shape)
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__ == "__main__": sys.exit(main())

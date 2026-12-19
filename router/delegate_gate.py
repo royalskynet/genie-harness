@@ -3,7 +3,7 @@ import json
 import os
 import re
 import sys
-import gate_log
+import gate_common
 MAX_DENIES = 2
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 SHELL_LANGUAGES = ("", "bash", "sh", "shell", "zsh", "console")
@@ -22,8 +22,7 @@ def state_path(session_id):
     root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
     return os.path.join(root, "delegate-" + sid)
 def prompts(tool, tool_input):
-    if not isinstance(tool_input, dict):
-        return
+    if not isinstance(tool_input, dict): return
     if tool != "spawn_agent":
         yield tool_input.get("prompt")
         return
@@ -39,15 +38,12 @@ def prompts(tool, tool_input):
 def useful_command(block):
     for raw in block.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#") or NOOP.match(line):
-            continue
+        if not line or line.startswith("#") or NOOP.match(line): continue
         line = line.lstrip("$> ").rstrip("\\")
-        if line and not NOOP.match(line):
-            return True
+        if line and not NOOP.match(line): return True
     return False
 def has_acceptance(prompt):
-    if not isinstance(prompt, str):
-        return False
+    if not isinstance(prompt, str): return False
     opening = ""
     language = ""
     block = []
@@ -59,18 +55,14 @@ def has_acceptance(prompt):
                 language = info.strip().lower()
         elif (match and match[1][0] == opening[0]
               and len(match[1]) >= len(opening) and not match[2].strip()):
-            if language in SHELL_LANGUAGES and useful_command("\n".join(block)):
-                return True
+            if language in SHELL_LANGUAGES and useful_command("\n".join(block)): return True
             opening = ""
             block.clear()
-        elif language in SHELL_LANGUAGES:
-            block.append(line)
+        elif language in SHELL_LANGUAGES: block.append(line)
     return False
 def count(path):
-    try:
-        return int(open(path).read().strip() or "0")
-    except Exception:
-        return 0
+    try: return int(open(path).read().strip() or "0")
+    except Exception: return 0
 def deny(reason):
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
         "permissionDecision": "deny", "permissionDecisionReason": reason}}, ensure_ascii=False)
@@ -78,17 +70,13 @@ def hook(raw):
     result = "not_gated"
     kind = session_id = tool = None
     try:
-        if os.environ.get("GENIE_DELEGATE_GATE") == "0":
-            return ""
+        if os.environ.get("GENIE_DELEGATE_GATE") == "0": return ""
         data = json.loads(raw or "{}")
-        if not isinstance(data, dict):
-            return ""
-        if data.get("tool_name") not in ("Task", "Agent", "spawn_agent"):
-            return ""
+        if not isinstance(data, dict): return ""
+        if data.get("tool_name") not in ("Task", "Agent", "spawn_agent"): return ""
         tool = data["tool_name"]
         session_id = data.get("session_id")
-        if any(has_acceptance(prompt) for prompt in prompts(tool, data.get("tool_input"))):
-            return ""
+        if any(has_acceptance(prompt) for prompt in prompts(tool, data.get("tool_input"))): return ""
         path = state_path(session_id)
         n = count(path) + 1
         if n > MAX_DENIES:
@@ -101,11 +89,8 @@ def hook(raw):
     except Exception:
         kind = "fail_open"
         return ""
-    finally:
-        gate_log.record("delegate", result, session_id=session_id, tool=tool, kind=kind)
+    finally: gate_common.gate_record("delegate", result, session_id=session_id, tool=tool, kind=kind)
 def main():
     out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
-    if out:
-        sys.stdout.write(out)
-if __name__ == "__main__":
-    main()
+    if out: sys.stdout.write(out)
+if __name__ == "__main__": main()

@@ -26,5 +26,4 @@ def main(argv):
             f.write(new)
         os.replace(tmp, target)
     print("AGENTS.md %s -> %s" % (what, target))
-if __name__ == "__main__":
-    main(sys.argv)
+if __name__ == "__main__": main(sys.argv)

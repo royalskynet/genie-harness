@@ -2,8 +2,7 @@
 import json
 import re
 import sys
-import defer
-import gate_log
+import gate_common
 SUBJ = r"(?:模型|model|LLM|timeout|time\s*out|timed\s+out|逾時|超時|太慢)"
 BLAME = re.compile("|".join([
     r"(?:是|因為|原因(?:是|在)|歸因(?:於|到)|卡在|怪)\s*(?:這個|那個|免費|弱)?" + SUBJ,
@@ -25,38 +24,18 @@ REASON = ("Your reply blames the model or a timeout but names no alternative cau
 def blames(text):
     t = str(text or "")
     return bool(t) and bool(BLAME.search(t)) and not DONE.search(t)
-def last_text(path):
-    last = ""
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            try:
-                line = json.loads(raw)
-            except ValueError:
-                continue
-            msg = line.get("message") if isinstance(line, dict) else None
-            if line.get("type") == "assistant" and isinstance(msg, dict) and isinstance(msg.get("content"), list):
-                texts = [b.get("text", "") for b in msg["content"] if isinstance(b, dict) and b.get("type") == "text"]
-                if texts:
-                    last = "\n".join(texts)
-    return last
 def main():
     outcome = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
-        if not isinstance(data, dict) or data.get("stop_hook_active"):
-            return
+        if not isinstance(data, dict) or data.get("stop_hook_active"): return
         text = data.get("last_assistant_message")
-        if text is None and data.get("transcript_path"):
-            text = last_text(data["transcript_path"])
+        if text is None and data.get("transcript_path"): text = gate_common.last_assistant_text(data["transcript_path"])
         if blames(text):
-            if defer.write(data.get("session_id"), "blame_gate", REASON):
-                outcome = "deferred"
+            if gate_common.defer_write(data.get("session_id"), "blame_gate", REASON): outcome = "deferred"
             else:
                 json.dump({"decision": "block", "reason": REASON}, sys.stdout)
                 outcome = "deny"
-    except Exception:
-        outcome = "fail_open"
-    finally:
-        gate_log.record("blame", "deny" if outcome == "deny" else "not_gated", kind=outcome)
-if __name__ == "__main__":
-    main()
+    except Exception: outcome = "fail_open"
+    finally: gate_common.gate_record("blame", "deny" if outcome == "deny" else "not_gated", kind=outcome)
+if __name__ == "__main__": main()

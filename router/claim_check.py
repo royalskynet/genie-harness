@@ -60,6 +60,5 @@ def check_sha(repo, sha, *, strict=False):
         return False
 def check_path(repo, tok):
     p = os.path.expanduser(tok)
-    if not os.path.isabs(p):
-        p = os.path.join(repo, p)
+    if not os.path.isabs(p): p = os.path.join(repo, p)
     return os.path.exists(p)

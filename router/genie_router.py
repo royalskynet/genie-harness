@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json
 try:
-    from diagnostics import record as _diagnostic
+    from gate_common import diag_record as _diagnostic
 except Exception:
     def _diagnostic(*args):
         pass
@@ -14,32 +14,29 @@ import sys
 import time
 import unicodedata
 from datetime import datetime, timezone
-import defer
-import gate_log
+import gate_common
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.environ.get("GENIE_MODEL_DIR") or next(
     (d for d in (os.path.join(HERE, "model"), os.path.expanduser("~/.genie/model"))
      if os.path.isfile(os.path.join(d, "vocab.json"))), os.path.join(HERE, "model"))
 INTENTS = json.load(open(os.path.join(HERE, "intents.json"), encoding="utf-8"))
+ROUTE_DATA = json.load(open(os.path.join(HERE, "route_data.json"), encoding="utf-8"))
+RRX = lambda key: re.compile(ROUTE_DATA[key], re.I)
 UNSURE = "unsure"
 LONG_SESSION_DEFAULT_MIN = 0
 LONG_SESSION_THROTTLE_SEC = 30 * 60  # 30 minutes
 PREFS_REFRESH_DEFAULT = 24
 def _prefs_refresh_due(data):
-    try:
-        n = int(os.environ.get("GENIE_PREFS_REFRESH", str(PREFS_REFRESH_DEFAULT)))
-    except ValueError:
-        n = PREFS_REFRESH_DEFAULT
+    try: n = int(os.environ.get("GENIE_PREFS_REFRESH", str(PREFS_REFRESH_DEFAULT)))
+    except ValueError: n = PREFS_REFRESH_DEFAULT
     safe_sid = re.sub(r"[^A-Za-z0-9_-]", "", data.get("session_id") or "")
-    if n <= 0 or not safe_sid:
-        return False
+    if n <= 0 or not safe_sid: return False
     state_dir = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
     path = os.path.join(state_dir, "prefs-" + safe_sid)
     try:
         with open(path, encoding="utf-8") as f:
             count = int(f.read().strip() or "0") + 1
-    except (OSError, ValueError):
-        count = 1
+    except (OSError, ValueError): count = 1
     try:
         os.makedirs(state_dir, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -52,50 +49,40 @@ def _advisor_intro_once(data, res, host):
         sys.path.insert(0, HERE)
         import advisor
         kind = advisor.configured({"advisor": res.get("advisor", "off")}, host)
-        if kind == "off":
-            return ""
+        if kind == "off": return ""
         sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or "")) or "unknown"
         state = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
         flag = os.path.join(state, "advisor-introduced-%s" % sid)
         turned_this_message = any("advisor ->" in n for n in res.get("changes", []))
-        if not turned_this_message and os.path.exists(flag):
-            return ""
+        if not turned_this_message and os.path.exists(flag): return ""
         os.makedirs(state, exist_ok=True)
         with open(flag, "w") as fh:
             fh.write(kind)
         return advisor.intro(host)
-    except Exception:
-        return ""
+    except Exception: return ""
 def _check_long_session(data):
-    try:
-        threshold = int(os.environ.get("GENIE_LONG_SESSION_MIN", str(LONG_SESSION_DEFAULT_MIN)))
+    try: threshold = int(os.environ.get("GENIE_LONG_SESSION_MIN", str(LONG_SESSION_DEFAULT_MIN)))
     except Exception as _error:
         _diagnostic('genie_router', '_check_long_session', _error)
         threshold = LONG_SESSION_DEFAULT_MIN
-    if threshold == 0:
-        return None
+    if threshold == 0: return None
     transcript_path = data.get("transcript_path")
     session_id = data.get("session_id")
-    if not transcript_path or not session_id:
-        return None
+    if not transcript_path or not session_id: return None
     safe_sid = re.sub(r"[^A-Za-z0-9_-]", "", session_id)
-    if not safe_sid:
-        return None
+    if not safe_sid: return None
     ts = None
     try:
         with open(transcript_path, "r", encoding="utf-8") as f:
             for i, line in enumerate(f):
-                if i >= 20:
-                    break
+                if i >= 20: break
                 line = line.strip()
-                if not line:
-                    continue
+                if not line: continue
                 try:
                     rec = json.loads(line)
                     if "timestamp" in rec:
                         ts_str = rec["timestamp"]
-                        if ts_str.endswith("Z"):
-                            ts_str = ts_str[:-1] + "+00:00"
+                        if ts_str.endswith("Z"): ts_str = ts_str[:-1] + "+00:00"
                         ts = datetime.fromisoformat(ts_str)
                         break
                 except Exception as _error:
@@ -104,14 +91,11 @@ def _check_long_session(data):
     except Exception as _error:
         _diagnostic('genie_router', '_check_long_session', _error)
         return None
-    if ts is None:
-        return None
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+    if ts is None: return None
+    if ts.tzinfo is None: ts = ts.replace(tzinfo=timezone.utc)
     now = datetime.now(timezone.utc)
     elapsed_min = int((now - ts).total_seconds() // 60)
-    if elapsed_min < threshold:
-        return None
+    if elapsed_min < threshold: return None
     state_dir = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
     mark_path = os.path.join(state_dir, f"long-{safe_sid}")
     try:
@@ -119,8 +103,7 @@ def _check_long_session(data):
         if os.path.exists(mark_path):
             with open(mark_path, "r", encoding="utf-8") as f:
                 last = int(f.read().strip() or "0")
-            if time.time() - last < LONG_SESSION_THROTTLE_SEC:
-                return None
+            if time.time() - last < LONG_SESSION_THROTTLE_SEC: return None
         with open(mark_path, "w", encoding="utf-8") as f:
             f.write(str(int(time.time())))
     except Exception as _error:
@@ -138,29 +121,18 @@ try:
 except Exception as _error:
     _diagnostic('genie_router', '_check_long_session', _error)
     rx = None
-SELF_UPDATE = re.compile(
-    r"(?:更新|升級|升级|update|upgrade)\s*(?:一下\s*)?(?:the\s+)?(?:genie|精靈|精灵)"
-    r"|(?:genie|精靈|精灵)\s*(?:要|可以)?\s*(?:更新|升級|升级|update|upgrade)\s*(?:到|to)?\s*"
-    r"(?:最新|latest)", re.I)
-SELF_UPDATE_EXCLUDE = re.compile(
-    r"\b(?:not|never|don['’]t|how|why|when|where|whether)\b"
-    r"|\b(?:should|can|could|would)\s+i\b"
-    r"|不要|別|别|不想|不用|無需|无需|怎麼|怎么|如何|是否|要不要"
-    r"|^(?:更新|升級|升级)\s*(?:genie|精靈|精灵)\s*[嗎吗][?？]?$", re.I)
+SELF_UPDATE = RRX("self_update")
+SELF_UPDATE_EXCLUDE = RRX("self_update_exclude")
 def regex_tier(text):
     low = text.lower()
     for kw in INTENTS["intents"]["risky_action"].get("keywords", []):
-        if re.search(kw, low):
-            return "risky_action", "regex:" + kw
-    if SELF_UPDATE.search(low) and not SELF_UPDATE_EXCLUDE.search(low):
-        return "update_genie", "regex:self-update"
+        if re.search(kw, low): return "risky_action", "regex:" + kw
+    if SELF_UPDATE.search(low) and not SELF_UPDATE_EXCLUDE.search(low): return "update_genie", "regex:self-update"
     for kw in INTENTS.get("wheel_sure", []):
-        if re.search(kw, low):
-            return "research_needed", "regex-wheel:" + kw
+        if re.search(kw, low): return "research_needed", "regex-wheel:" + kw
     for name, spec in INTENTS["intents"].items():
         for kw in spec.get("keywords", []):
-            if re.search(kw, low):
-                return name, "regex:" + kw
+            if re.search(kw, low): return name, "regex:" + kw
     return None, None
 _cache = {}
 _warned = set()
@@ -169,8 +141,7 @@ def _warn_once(msg):
         _warned.add(msg)
         sys.stderr.write(msg + "\n")
 def _load_model():
-    if "m" in _cache:
-        return _cache["m"]
+    if "m" in _cache: return _cache["m"]
     import numpy as np
     pieces = json.load(open(os.path.join(MODEL_DIR, "vocab.json"), encoding="utf-8"))
     idx = {p: i for i, p in enumerate(pieces)}
@@ -195,14 +166,12 @@ def tokenize(text):
 def embed(text):
     _, _, emb, scale, np = _load_model()
     ids = tokenize(text)
-    if not ids:
-        return None
+    if not ids: return None
     v = (emb[ids].astype(np.float32) * scale[ids][:, None]).mean(0)
     n = np.linalg.norm(v)
     return v / n if n else None
 def _centroids():
-    if "c" in _cache:
-        return _cache["c"]
+    if "c" in _cache: return _cache["c"]
     np = _load_model()[4]
     cents = {}
     for name, spec in INTENTS["intents"].items():
@@ -214,8 +183,7 @@ def _centroids():
     return cents
 def embedding_tier(text):
     v = embed(text)
-    if v is None:
-        return None, 0.0
+    if v is None: return None, 0.0
     best, score = None, -1.0
     for name, c in _centroids().items():
         s = float(v @ c)
@@ -224,8 +192,7 @@ def embedding_tier(text):
     return best, score
 def classify(text):
     text = (text or "").strip()
-    if not text:
-        return UNSURE, 0.0, "empty"
+    if not text: return UNSURE, 0.0, "empty"
     name, why = regex_tier(text)
     if name:
         prose = SECRET_RUN.sub("", text)  # a pasted key or path is not wording
@@ -240,49 +207,31 @@ def classify(text):
                    "falling back to the default intent. Accuracy is degraded."
                    % (MODEL_DIR, type(e).__name__, e))
         return INTENTS["default"], 0.0, "fallback:" + type(e).__name__
-    if name is None or score < INTENTS["threshold"]:
-        return UNSURE, score, "below-threshold"
+    if name is None or score < INTENTS["threshold"]: return UNSURE, score, "below-threshold"
     return name, score, "embedding"
 def confidence(intent, score, why):
-    if why.startswith(("regex:", "regex-wheel:")):
-        return "high"
-    if intent == UNSURE or why.startswith(("fallback:", "empty")):
-        return "low"
-    if intent in INTENTS.get("embed_never_high", ()):
-        return "low"
+    if why.startswith(("regex:", "regex-wheel:")): return "high"
+    if intent == UNSURE or why.startswith(("fallback:", "empty")): return "low"
+    if intent in INTENTS.get("embed_never_high", ()): return "low"
     return "high" if score >= INTENTS.get("high_threshold", 0.55) else "low"
 LOG_MAX_BYTES = 1024 * 1024
-SECRET_RUN = re.compile(r"[A-Za-z0-9_\-]{24,}")
-SECRET_SHAPES = [
-    re.compile(r"(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{30,}"),
-    re.compile(r"(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{30,}"),
-    re.compile(r"(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}"),
-    re.compile(r"(?<![A-Za-z0-9])xox[abpr]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}"),
-    re.compile(r"(?<![A-Za-z0-9])-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-]
+SECRET_RUN = re.compile(ROUTE_DATA["secret_run"])
+SECRET_SHAPES = [re.compile(p) for p in ROUTE_DATA["secret_shapes"]]
 def log_path():
     env = os.environ.get("GENIE_LOG")
-    if env == "0":
-        return None
-    if env:
-        return os.path.expanduser(env)
+    if env == "0": return None
+    if env: return os.path.expanduser(env)
     return os.path.join(os.path.expanduser("~/.genie"), "route.log")
 def _append_line(path, line):
     parent = os.path.dirname(path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES:
-        os.replace(path, path + ".1")
+    if parent: os.makedirs(parent, exist_ok=True)
+    if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES: os.replace(path, path + ".1")
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(line + "\n")
 def log_route(text, intent, score, via, conf, ext=None):
     try:
         path = log_path()
-        if not path:
-            return
+        if not path: return
         clean = SECRET_RUN.sub("[REDACTED]", (text or "")[:200])
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                "intent": intent, "score": round(float(score), 2),
@@ -295,46 +244,33 @@ def log_route(text, intent, score, via, conf, ext=None):
     except Exception as _error:
         _diagnostic('genie_router', 'log_route', _error)
         pass
-SKILL_REF = {"codex": "$%s", "claude": "the genie-harness:%s skill"}
-WHEEL_REF = {"codex": "$wheel", "claude": "the wheel skill (/wheel)"}
-ROUTE_DATA = json.load(open(os.path.join(HERE, "route_data.json"), encoding="utf-8"))
+SKILL_REF = ROUTE_DATA["skill_ref"]
+WHEEL_REF = ROUTE_DATA["wheel_ref"]
 ASSUMPTIONS = ROUTE_DATA["assumptions"]
 DO = ROUTE_DATA["do"]
-WHEEL_INTENTS = ("build_request", "research_needed")
-LOCAL_TOOL_INTENTS = ("build_request", "research_needed", "execute_request",
-                      "clear_request", "fix_request")
-LOCAL_TOOL_LEVELS = ("advanced", "expert")
+WHEEL_INTENTS = tuple(ROUTE_DATA["wheel_intents"])
+LOCAL_TOOL_INTENTS = tuple(ROUTE_DATA["local_tool_intents"])
+LOCAL_TOOL_LEVELS = tuple(ROUTE_DATA["local_tool_levels"])
 LOCAL_TOOLS = ROUTE_DATA["local_tools"]
 DO_NO_WHEEL = ROUTE_DATA["do_no_wheel"]
 TEACH_ME_NO_EXAMPLES = ROUTE_DATA["teach_me_no_examples"]
 FIXINDEX_FIRST = ROUTE_DATA["fixindex_first"]
-NOT_USER_TURN = re.compile(
-    r"\s*(?:<\s*(?:task-notification|local-command-stdout|local-command-stderr|"
-    r"command-message|command-name|command-args|system-reminder|pasted_content|"
-    r"function_results|user-prompt-submit-hook)\b"
-    r"|\[(?:Artifact comment sent to Claude|Request interrupted)\b)", re.I)
+NOT_USER_TURN = RRX("not_user_turn")
 def wheel_ref(res, host, cwd=None):
     handed = res.get("handed_off", {})
-    if handed.get("research"):
-        return "%s (the user's prior-art tool)" % handed["research"]
-    if res.get("blocks", {}).get("research") == "off":
-        return ""
+    if handed.get("research"): return "%s (the user's prior-art tool)" % handed["research"]
+    if res.get("blocks", {}).get("research") == "off": return ""
     try:
         sys.path.insert(0, HERE)
         import overlap
-        if not overlap.wheel_available(cwd=cwd, host=host):
-            return ""
-    except Exception:
-        return ""
+        if not overlap.wheel_available(cwd=cwd, host=host): return ""
+    except Exception: return ""
     return WHEEL_REF.get(host, WHEEL_REF["codex"])
-LOW_WHEEL_DO = "DO: Run %s (Quick) before designing, installing, or choosing."
-LOW_BUILD_WORDS = re.compile(
-    r"\b(?:build|create|make|write|implement|install|choose|pick|select)\b"
-    r"|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|選哪一?個|哪個好", re.I)
+LOW_WHEEL_DO = ROUTE_DATA["low_wheel_do"]
+LOW_BUILD_WORDS = RRX("low_build_words")
 def advance_clarification(session_id, intent):
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))
-    if not sid:
-        return False
+    if not sid: return False
     root = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
     path = os.path.join(root, "previous-ambiguous-" + sid)
     try:
@@ -345,24 +281,15 @@ def advance_clarification(session_id, intent):
         else:
             os.unlink(path)
             return True
-    except Exception:
-        pass
+    except Exception: pass
     return False
-SPEC_TARGET = re.compile(
-    r"\b(?:app|api|script|website|site|report|table|file|repo|package|tool|service|branch)\b"
-    r"|檔案|腳本|網站|程式|工具|報告|表格|套件|分支|專案|服務"
-    r"|`[^`\n]+`|(?:^|\s)(?:[\w.-]+/[\w./-]+|[\w-]+\.[a-z]{1,8})\b"
-    r"|\b(?:build|create|make|write|install|run|deploy)\s+(?:(?:an?|the)\s+)?"
-    r"(?!(?:an?|the|it|this|that|something|anything|thing|stuff|now|again)\b)[\w@./-]+", re.I)
-SPEC_DONE = re.compile(
-    r"\b(?:acceptance|definition of done|done when|until|so that|"
-    r"(?:must|should) (?:return|output|show|produce|support|pass)|(?:tests?|checks?) pass)\b"
-    r"|驗收|完成條件|做到|直到|能夠|要能|輸出|回傳|通過測試", re.I)
+SPEC_TARGET = RRX("spec_target")
+SPEC_DONE = RRX("spec_done")
 def log_spec_gap(intent, text):
     if (intent in ("build_request", "execute_request")
             and not SPEC_TARGET.search(text) and not SPEC_DONE.search(text)):
-        gate_log.record("clarify", "spec_gap", kind="would_be_ambiguous")
-HOST_NAME = {"codex": "Codex", "claude": "Claude Code"}
+        gate_common.gate_record("clarify", "spec_gap", kind="would_be_ambiguous")
+HOST_NAME = ROUTE_DATA["host_name"]
 def update_cmd(host):
     if host == "claude":
         plain = "claude plugin update genie-harness@genie-harness"
@@ -370,8 +297,7 @@ def update_cmd(host):
             with open(os.path.expanduser("~/.claude/plugins/known_marketplaces.json"),
                       encoding="utf-8") as fh:
                 loc = json.load(fh)["genie-harness"]["installLocation"]
-        except (OSError, ValueError, KeyError, TypeError):
-            return "claude plugin marketplace update genie-harness && " + plain
+        except (OSError, ValueError, KeyError, TypeError): return "claude plugin marketplace update genie-harness && " + plain
         f = shlex.quote(os.path.join(loc, "router", "safe_update.py"))
         return ("claude plugin marketplace update genie-harness && "
                 "if [ -f %s ]; then python3 %s genie-harness@genie-harness; else %s; fi"
@@ -388,12 +314,9 @@ def dispatch(intent, res, host="codex", cwd=None):
             blocks.get("research") == "on" and "research" in res.get("turn_overrides", {}):
         if intent == "ambiguous_request":
             do += " Use Quick for that check."
-        else:
-            do = DO["build_request"]
-    if not wheel:
-        do = DO_NO_WHEEL.get(intent, do)
-    if intent == "teach_me" and blocks.get("examples") == "off" and do == DO["teach_me"]:
-        do = TEACH_ME_NO_EXAMPLES
+        else: do = DO["build_request"]
+    if not wheel: do = DO_NO_WHEEL.get(intent, do)
+    if intent == "teach_me" and blocks.get("examples") == "off" and do == DO["teach_me"]: do = TEACH_ME_NO_EXAMPLES
     names = ("genie-execute", "genie-explain", "genie-terms", "genie-fix")
     line = "DO: " + do.format(wheel=wheel, update=update_cmd(host),
                               host_name=HOST_NAME.get(host, host),
@@ -413,8 +336,7 @@ def _run_ext(cmd, payload, timeout):
         return ""
 def route_ext(data, text, host, intent, conf):
     cfg = rx.load_config(host)
-    if cfg is None or not rx.eligible(text):
-        return [], None
+    if cfg is None or not rx.eligible(text): return [], None
     table = os.path.expanduser(cfg.get("table") or "")
     md = open(table, encoding="utf-8").read() if table and os.path.isfile(table) else ""
     routes = rx.parse_routes(md, cfg.get("heading") or "任務路由表")
@@ -426,10 +348,8 @@ def route_ext(data, text, host, intent, conf):
         out = _run_ext(cmd, {"prompt": text, "transcript_path": data.get("transcript_path", ""),
                              "cwd": data.get("cwd") or os.getcwd(), "session_id": data.get("session_id", ""),
                              "routes": [{"when": r["when"], "action": r["action"]} for r in routes]}, 4)
-        try:
-            res = json.loads(out.splitlines()[-1]) if out else {}
-        except ValueError:
-            res = {}
+        try: res = json.loads(out.splitlines()[-1]) if out else {}
+        except ValueError: res = {}
         esc = res.get("status") or "fail"
         if esc == "ok":
             tier = res.get("tier") if res.get("tier") in ("L0", "L1", "L2") else None
@@ -437,16 +357,13 @@ def route_ext(data, text, host, intent, conf):
             route = routes[idx - 1] if isinstance(idx, int) and 1 <= idx <= len(routes) else None
             ask = bool(res.get("ask_first"))
             phase = res.get("phase")
-    if tier is None and conf == "high":
-        tier = {"risky_action": "L2", "fix_request": "L1"}.get(intent)
+    if tier is None and conf == "high": tier = {"risky_action": "L2", "fix_request": "L1"}.get(intent)
     fix = tier == "L1" or phase == "debugging" or (route is not None and rx.is_fix_row(route))
     lines = []
     if not shadow:
         parts = []
-        if route:
-            parts.append("路由：%s → %s" % (route["when"], route["action"]))
-        if tier:
-            parts.append("級別 %s" % tier)
+        if route: parts.append("路由：%s → %s" % (route["when"], route["action"]))
+        if tier: parts.append("級別 %s" % tier)
         if parts:
             line = "[genie route] " + "｜".join(parts)
             if tier == "L2" and not (route and "wheel" in route["action"]):
@@ -456,23 +373,19 @@ def route_ext(data, text, host, intent, conf):
             lines.append(line + "。照此路由直接執行，不再自行重判；與鐵則衝突以鐵則為準。")
         if cfg.get("turn_cmd"):
             out = _run_ext(list(cfg["turn_cmd"]), {"prompt": text, "session_id": data.get("session_id", ""), "fix": fix}, 3)
-            if out:
-                lines.append(out)
+            if out: lines.append(out)
     ext = {"len": len(text.strip()), "hit_kw": hit["kw"] if hit else None, "strong": bool(hit and strong),
            "esc": esc, "tier": tier, "route_when": route["when"] if route else None, "fix": fix, "shadow": shadow}
     return lines, ext
 def arm_wheel_gate(data, intent, order, ext_log, res, host):
     try:
-        if not wheel_ref(res, host):
-            return
+        if not wheel_ref(res, host): return
         tier = (ext_log or {}).get("tier")
-        if not ((order and intent in WHEEL_INTENTS) or tier == "L2"):
-            return
+        if not ((order and intent in WHEEL_INTENTS) or tier == "L2"): return
         sys.path.insert(0, HERE)
         import wheel_gate
         wheel_gate.open_gate(data.get("session_id"))
-    except Exception as e:
-        sys.stderr.write("genie-router: wheel gate not armed (%s)\n" % e)
+    except Exception as e: sys.stderr.write("genie-router: wheel gate not armed (%s)\n" % e)
 WORK_ORDER_LINES = 5
 WORK_ORDER_CHARS = 400
 def is_work_order(text):
@@ -480,23 +393,18 @@ def is_work_order(text):
     lines = [l for l in prose.splitlines() if l.strip()]
     return len(lines) >= WORK_ORDER_LINES or len(prose) > WORK_ORDER_CHARS
 def hook(raw, host="codex"):
-    try:
-        data = json.loads(raw)
+    try: data = json.loads(raw)
     except Exception as _error:
         _diagnostic('genie_router', 'hook', _error)
         return ""
-    if not isinstance(data, dict):
-        return ""
+    if not isinstance(data, dict): return ""
     text = data.get("prompt") or data.get("user_prompt") or data.get("message") or ""
-    if not isinstance(text, str) or not text.strip():
-        return ""
-    if NOT_USER_TURN.match(text):
-        return ""
+    if not isinstance(text, str) or not text.strip(): return ""
+    if NOT_USER_TURN.match(text): return ""
     secret_hit = any(p.search(text) for p in SECRET_SHAPES)
     intent, score, why = classify(text)
     conf = confidence(intent, score, why)
-    if os.environ.get("GENIE_DEBUG"):
-        sys.stderr.write("genie: %s score=%.2f conf=%s via=%s\n" % (intent, score, conf, why))
+    if os.environ.get("GENIE_DEBUG"): sys.stderr.write("genie: %s score=%.2f conf=%s via=%s\n" % (intent, score, conf, why))
     abstain = intent == UNSURE
     degraded = why.startswith("fallback:")
     order = not abstain and (conf == "high" or degraded)
@@ -510,8 +418,7 @@ def hook(raw, host="codex"):
             "In one plain sentence, suggest keeping it in an environment variable or the macOS Keychain instead."
         )
     long_session_reminder = _check_long_session(data)
-    if long_session_reminder:
-        lines.append(long_session_reminder)
+    if long_session_reminder: lines.append(long_session_reminder)
     ext_log = None
     if rx is not None:
         try:
@@ -520,8 +427,7 @@ def hook(raw, host="codex"):
         except Exception as e:  # extension broken: plain genie output
             sys.stderr.write("genie-router: route_ext failed (%s)\n" % e)
     do_intent = "degraded" if degraded else intent
-    if intent == "risky_action" and is_work_order(text):
-        do_intent = "risky_ordered"
+    if intent == "risky_action" and is_work_order(text): do_intent = "risky_ordered"
     assumptions = intent == "continue" and was_ambiguous
     try:
         sys.path.insert(0, HERE)
@@ -533,28 +439,20 @@ def hook(raw, host="codex"):
         do_line = dispatch(do_intent, res, host, data.get("cwd")) if order else ""
         if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
             ref = wheel_ref(res, host, data.get("cwd"))
-            if ref:
-                do_line = LOW_WHEEL_DO % ref
-        if assumptions:
-            do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
-        if do_line:
-            lines.append(do_line)
+            if ref: do_line = LOW_WHEEL_DO % ref
+        if assumptions: do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
+        if do_line: lines.append(do_line)
         arm_wheel_gate(data, intent, order, ext_log, res, host)
         adv_line = _advisor_intro_once(data, res, host)
-        if adv_line:
-            lines.append(adv_line)
+        if adv_line: lines.append(adv_line)
         due = host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)
-        if due and not ctx.startswith("[genie prefs]"):
-            ctx = "\n".join(c for c in (prefs.render_context(res, host, "static"), ctx) if c)
-        if ctx:
-            lines.append(ctx)
+        if due and not ctx.startswith("[genie prefs]"): ctx = "\n".join(c for c in (prefs.render_context(res, host, "static"), ctx) if c)
+        if ctx: lines.append(ctx)
     except Exception as e:  # prefs broken: still route
         sys.stderr.write("genie-router: prefs unavailable (%s)\n" % e)
-        if order:
-            lines.append(dispatch(do_intent, {}, host, data.get("cwd")) + (" " + ASSUMPTIONS if assumptions else ""))
-        elif assumptions:
-            lines.append("DO: " + ASSUMPTIONS)
+        if order: lines.append(dispatch(do_intent, {}, host, data.get("cwd")) + (" " + ASSUMPTIONS if assumptions else ""))
+        elif assumptions: lines.append("DO: " + ASSUMPTIONS)
     log_route(text, intent, score, why, conf, ext_log)
     return "\n".join(lines)
 def main():
@@ -565,13 +463,11 @@ def main():
     if not argv:
         raw = sys.stdin.buffer.read().decode("utf-8", "replace")
         ctx = hook(raw, host)
-        try:
-            note = defer.drain(json.loads(raw).get("session_id"))
+        try: note = gate_common.defer_drain(json.loads(raw).get("session_id"))
         except Exception as _error:
             _diagnostic('genie_router', 'main', _error)
             note = ""
-        if note:
-            ctx = note + ("\n" + ctx if ctx else "")
+        if note: ctx = note + ("\n" + ctx if ctx else "")
         if ctx:
             json.dump({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
@@ -581,8 +477,6 @@ def main():
     text = sys.stdin.buffer.read().decode("utf-8", "replace") if argv[0] == "--text" else " ".join(argv)
     intent, score, why = classify(text)
     conf = confidence(intent, score, why)
-    if os.environ.get("GENIE_DEBUG"):
-        sys.stderr.write("genie: %s score=%.2f conf=%s via=%s\n" % (intent, score, conf, why))
+    if os.environ.get("GENIE_DEBUG"): sys.stderr.write("genie: %s score=%.2f conf=%s via=%s\n" % (intent, score, conf, why))
     print("genie: intent=%s conf=%s" % (intent, conf))
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()

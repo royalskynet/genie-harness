@@ -16,32 +16,25 @@ def claude_starts():
         else:
             out = subprocess.run(["ps", "-A", "-o", "lstart=,command="], capture_output=True,
                                  text=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return None
+    except (OSError, subprocess.CalledProcessError): return None
     starts = []
     for line in out.splitlines():
         parts = line.split(None, 5)
-        if len(parts) < 6:
-            continue
+        if len(parts) < 6: continue
         exe = parts[5].split(" ", 1)[0]
-        if os.path.basename(exe) != "claude":
-            continue
-        try:
-            starts.append(time.mktime(time.strptime(" ".join(parts[:5]), LSTART)))
-        except ValueError:
-            continue
+        if os.path.basename(exe) != "claude": continue
+        try: starts.append(time.mktime(time.strptime(" ".join(parts[:5]), LSTART)))
+        except ValueError: continue
     return starts
 def versions(cache):
-    if not os.path.isdir(cache):
-        return []
+    if not os.path.isdir(cache): return []
     return sorted(n for n in os.listdir(cache)
                   if os.path.isdir(os.path.join(cache, n)) and not os.path.islink(os.path.join(cache, n)))
 def retired_at(path):
     try:
         with open(os.path.join(path, ".retired-at"), encoding="utf-8") as fh:
             return float(fh.read().strip())
-    except (OSError, ValueError):
-        return None
+    except (OSError, ValueError): return None
 def mark(path, now):
     with open(os.path.join(path, ".retired-at"), "w", encoding="utf-8") as fh:
         fh.write("%d\n" % now)
@@ -60,15 +53,13 @@ def main(argv):
     for v in versions(cache):
         path = os.path.join(cache, v)
         r = retired_at(path)
-        if r is None or starts is None:
-            continue
+        if r is None or starts is None: continue
         if all(s > r for s in starts):
             shutil.rmtree(path, ignore_errors=True)
             print("safe_update: removed %s (no session started before it was retired)" % v)
     backup = tempfile.mkdtemp(prefix="safe-update-")
     try:
-        for v in versions(cache):
-            shutil.copytree(os.path.join(cache, v), os.path.join(backup, v), symlinks=True)
+        for v in versions(cache): shutil.copytree(os.path.join(cache, v), os.path.join(backup, v), symlinks=True)
         failed = 0
         for e in entries:
             scope = e.get("scope", "user")
@@ -89,12 +80,9 @@ def main(argv):
         live = {os.path.realpath(e.get("installPath", "")) for e in entries}
         for v in versions(cache):
             path = os.path.join(cache, v)
-            if os.path.realpath(path) not in live and retired_at(path) is None:
-                mark(path, now)
-    finally:
-        shutil.rmtree(backup, ignore_errors=True)
+            if os.path.realpath(path) not in live and retired_at(path) is None: mark(path, now)
+    finally: shutil.rmtree(backup, ignore_errors=True)
     print("safe_update: %s; restart a session to use the new version, open ones keep theirs"
           % " ".join("%s=%s" % (e.get("scope"), e.get("version")) for e in entries))
     return 1 if failed else 0
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+if __name__ == "__main__": sys.exit(main(sys.argv))

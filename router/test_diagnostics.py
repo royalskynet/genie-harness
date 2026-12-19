@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import diagnostics as d
+import gate_common as d
 
 ROOT = Path(__file__).resolve().parent
 
@@ -30,10 +30,10 @@ class DiagnosticsTest(unittest.TestCase):
     def test_throttle_count_and_privacy(self):
         with patch.object(d.time, 'time', return_value=1000):
             for _ in range(10):
-                d.record('hook', 'parse', ValueError('PRIVATE_PAYLOAD'))
+                d.diag_record('hook', 'parse', ValueError('PRIVATE_PAYLOAD'))
         self.assertEqual(len(self.records()), 1)
         with patch.object(d.time, 'time', return_value=1301):
-            d.record('hook', 'parse', ValueError('PRIVATE_PAYLOAD'))
+            d.diag_record('hook', 'parse', ValueError('PRIVATE_PAYLOAD'))
         self.assertEqual(self.records()[-1]['count'], 11)
         self.assertEqual(self.records()[-1]['exception_type'], 'ValueError')
         self.assertTrue(self.records()[-1]['version'])
@@ -43,7 +43,7 @@ class DiagnosticsTest(unittest.TestCase):
     def test_bounded_keys_and_rotation(self):
         with patch.object(d, 'MAX_BYTES', 1024), patch.object(d, 'MAX_KEYS', 3):
             for i in range(100):
-                d.record('hook', str(i), OSError())
+                d.diag_record('hook', str(i), OSError())
         self.assertLessEqual(len(json.loads(self.path.read_text())), 3)
         for path in Path(self.tmp.name).iterdir():
             self.assertLessEqual(path.stat().st_size, 1024)
@@ -51,20 +51,20 @@ class DiagnosticsTest(unittest.TestCase):
 
     def test_corrupt_state_and_lock_contention(self):
         self.path.write_text('bad json')
-        d.record('hook', 'parse', ValueError())
+        d.diag_record('hook', 'parse', ValueError())
         self.assertEqual(len(self.records()), 1)
         import fcntl
         with self.path.open() as stream:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             before = self.path.read_bytes()
-            d.record('hook', 'parse', ValueError())
+            d.diag_record('hook', 'parse', ValueError())
             self.assertEqual(self.path.read_bytes(), before)
 
     def test_diagnostic_write_failure_is_silent(self):
         out, err = io.StringIO(), io.StringIO()
         with patch.object(d.os, 'open', side_effect=PermissionError('PRIVATE')):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                d.record('hook', 'parse', ValueError())
+                d.diag_record('hook', 'parse', ValueError())
         self.assertEqual((out.getvalue(), err.getvalue()), ('', ''))
 
     def test_bad_json_and_unwritable_directory_fail_open(self):

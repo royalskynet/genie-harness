@@ -6,16 +6,13 @@ import subprocess
 import sys
 import tempfile
 import time
-import gate_log
+import gate_common
 try:
     import advisor as _advisor
-except Exception:
-    _advisor = None
+except Exception: _advisor = None
 def _advisor_mention():
-    try:
-        return _advisor.mention() if _advisor else ""
-    except Exception:
-        return ""
+    try: return _advisor.mention() if _advisor else ""
+    except Exception: return ""
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 EXCLUDED_COMMANDS = frozenset(("grep", "rg", "test", "[", "diff", "cmp"))
 FINGERPRINT_SKIP_PREFIXES = ("sudo",)
@@ -33,24 +30,19 @@ WHEEL_CLI = "~/.claude/skills/wheel/scripts/wheel_registry.py"
 def _wheel_trip(state_dir, session_id, fp):
     seen = os.path.join(state_dir, "wheel-%s.seen" % _sanitize_session_id(session_id))
     cli = os.path.expanduser(os.environ.get("GENIE_WHEEL_CLI") or WHEEL_CLI)
-    if not os.path.exists(seen) or not os.path.exists(cli):
-        return ""
+    if not os.path.exists(seen) or not os.path.exists(cli): return ""
     try:
         p = subprocess.run([sys.executable, cli, "force", "trip", fp],
                            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return ""
+    except Exception: return ""
     return p.stdout.strip() if p.returncode == 0 else ""
 def _sanitize_session_id(sid):
-    if not isinstance(sid, str):
-        return "unknown"
+    if not isinstance(sid, str): return "unknown"
     return re.sub(r"[^A-Za-z0-9_-]", "", sid) or "unknown"
 def _extract_fingerprint(command):
-    if not command or not isinstance(command, str):
-        return None
+    if not command or not isinstance(command, str): return None
     tokens = command.strip().split()
-    if not tokens:
-        return None
+    if not tokens: return None
     i = 0
     while i < len(tokens):
         tok = tokens[i]
@@ -61,27 +53,22 @@ def _extract_fingerprint(command):
             i += 1
             continue
         break
-    if i >= len(tokens):
-        return None
+    if i >= len(tokens): return None
     first = tokens[i]
     if i + 1 < len(tokens):
         second = tokens[i + 1]
-        if not second.startswith("-"):
-            return first + " " + second
+        if not second.startswith("-"): return first + " " + second
     return first
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 def _edit_fingerprint(tool_name, tool_input):
     path = (tool_input or {}).get("file_path") or (tool_input or {}).get("notebook_path")
-    if not isinstance(path, str) or not path.strip():
-        return None
+    if not isinstance(path, str) or not path.strip(): return None
     return "%s %s" % (tool_name, os.path.basename(path.rstrip("/")))
 def _is_excluded_failure(command, error):
     fp = _extract_fingerprint(command)
-    if not fp:
-        return False
+    if not fp: return False
     first_token = fp.split()[0]
-    if first_token not in EXCLUDED_COMMANDS:
-        return False
+    if first_token not in EXCLUDED_COMMANDS: return False
     return "Exit code 1" in error
 def _state_path(state_dir, session_id):
     safe_sid = _sanitize_session_id(session_id)
@@ -91,8 +78,7 @@ def _load_state(state_dir, session_id):
     try:
         with open(path, "r", encoding="utf-8") as fh:
             return json.load(fh)
-    except Exception:
-        return {"counts": {}, "warned": {}}
+    except Exception: return {"counts": {}, "warned": {}}
 def _save_state(state_dir, session_id, state):
     path = _state_path(state_dir, session_id)
     os.makedirs(state_dir, exist_ok=True)
@@ -101,53 +87,40 @@ def _save_state(state_dir, session_id, state):
     ) as tf:
         json.dump(state, tf)
         tmp_name = tf.name
-    try:
-        os.replace(tmp_name, path)
+    try: os.replace(tmp_name, path)
     except Exception:
-        try:
-            os.unlink(tmp_name)
-        except Exception:
-            pass
+        try: os.unlink(tmp_name)
+        except Exception: pass
         raise
 def _cleanup_old_files(state_dir):
     try:
         cutoff = time.time() - 7 * 86400
         for entry in os.scandir(state_dir):
-            if not entry.name.startswith("fail-") or not entry.name.endswith(".json"):
-                continue
+            if not entry.name.startswith("fail-") or not entry.name.endswith(".json"): continue
             try:
-                if entry.stat().st_mtime < cutoff:
-                    os.unlink(entry.path)
-            except Exception:
-                pass
-    except Exception:
-        pass
+                if entry.stat().st_mtime < cutoff: os.unlink(entry.path)
+            except Exception: pass
+    except Exception: pass
 def track(data):
     tool_name = data.get("tool_name")
-    if tool_name != "Bash" and tool_name not in EDIT_TOOLS:
-        return
+    if tool_name != "Bash" and tool_name not in EDIT_TOOLS: return
     hook_event = data.get("hook_event_name")
     session_id = data.get("session_id")
     tool_input = data.get("tool_input") or {}
     command = tool_input.get("command")
     error = data.get("error")
-    if not session_id:
-        return
-    if tool_name != "Bash":
-        command = _edit_fingerprint(tool_name, tool_input)
-    if not command:
-        return
+    if not session_id: return
+    if tool_name != "Bash": command = _edit_fingerprint(tool_name, tool_input)
+    if not command: return
     state_dir = os.environ.get("GENIE_STATE_DIR", DEFAULT_STATE_DIR)
     _cleanup_old_files(state_dir)
     state = _load_state(state_dir, session_id)
     fp = _extract_fingerprint(command)
-    if not fp:
-        return
+    if not fp: return
     counts = state.setdefault("counts", {})
     warned = state.setdefault("warned", {})
     if hook_event == "PostToolUseFailure":
-        if _is_excluded_failure(command, error or ""):
-            return
+        if _is_excluded_failure(command, error or ""): return
         counts[fp] = counts.get(fp, 0) + 1
         if counts[fp] >= 2 and not warned.get(fp):
             warned[fp] = True
@@ -177,9 +150,6 @@ def main():
     try:
         raw = sys.stdin.buffer.read().decode("utf-8", "replace") or "{}"
         kind = track(json.loads(raw))
-    except Exception:
-        kind = "fail_open"
-    finally:
-        gate_log.record("fail_streak", "not_gated", kind=kind)
-if __name__ == "__main__":
-    main()
+    except Exception: kind = "fail_open"
+    finally: gate_common.gate_record("fail_streak", "not_gated", kind=kind)
+if __name__ == "__main__": main()

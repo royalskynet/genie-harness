@@ -3,7 +3,7 @@ import json
 import os
 import re
 import sys
-import gate_log
+import gate_common
 import time
 IRREVERSIBLE = re.compile(
     r"delete|remove|drop\s+table|wipe|overwrite|force|push|publish|deploy|release|"
@@ -23,48 +23,38 @@ LINT = ("This one is irreversible, so asking is right, but %s. Ask again with ex
         "option marked \"(Recommended)\" and its description saying why, plus what it "
         "does and whether it can be undone.")
 def judge(question):
-    if not isinstance(question, dict) or question.get("multiSelect"):
-        return None
+    if not isinstance(question, dict) or question.get("multiSelect"): return None
     options = [o for o in question.get("options") or [] if isinstance(o, dict)]
-    if len(options) < 2:
-        return None
+    if len(options) < 2: return None
     blob = " ".join([str(question.get("question") or "")] + [
         "%s %s" % (o.get("label") or "", o.get("description") or "") for o in options])
     recs = [o for o in options if RECOMMENDED.search(str(o.get("label") or ""))]
     if IRREVERSIBLE.search(blob):
-        if len(recs) != 1:
-            return ("lint", LINT % "no single option is marked as the recommendation")
-        if len(str(recs[0].get("description") or "").strip()) < 4:
-            return ("lint", LINT % "the recommended option gives no reason")
+        if len(recs) != 1: return ("lint", LINT % "no single option is marked as the recommendation")
+        if len(str(recs[0].get("description") or "").strip()) < 4: return ("lint", LINT % "the recommended option gives no reason")
         return None
-    if len(recs) == 1:
-        return ("take", TAKE % RECOMMENDED.sub("", str(recs[0].get("label"))).strip())
+    if len(recs) == 1: return ("take", TAKE % RECOMMENDED.sub("", str(recs[0].get("label"))).strip())
     return None
 def log_deny(kind, questions):
     try:
         env = os.environ.get("GENIE_DECIDE_LOG")
-        if env == "0":
-            return
+        if env == "0": return
         path = os.path.expanduser(env or "~/.genie/decide.log")
         parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES:
-            os.replace(path, path + ".1")
+        if parent: os.makedirs(parent, exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES: os.replace(path, path + ".1")
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": kind,
                "question": " | ".join(str((q or {}).get("question") or "")[:200]
                                       for q in questions if isinstance(q, dict))}
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except Exception:
-        return
+    except Exception: return
 def main():
     result = "not_gated"
     kind = None
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
-        if not isinstance(data, dict) or data.get("tool_name") != "AskUserQuestion":
-            return
+        if not isinstance(data, dict) or data.get("tool_name") != "AskUserQuestion": return
         questions = (data.get("tool_input") or {}).get("questions") or []
         verdicts = [v for v in (judge(q) for q in questions) if v]
         lints = [t for k, t in verdicts if k == "lint"]
@@ -77,9 +67,6 @@ def main():
                                               "permissionDecision": "deny",
                                               "permissionDecisionReason": SOURCE + reason}}, sys.stdout)
             result = "deny"
-    except Exception:
-        kind = "fail_open"
-    finally:
-        gate_log.record("decide", result, kind=kind)
-if __name__ == "__main__":
-    main()
+    except Exception: kind = "fail_open"
+    finally: gate_common.gate_record("decide", result, kind=kind)
+if __name__ == "__main__": main()

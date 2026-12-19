@@ -4,7 +4,7 @@ import os
 import re
 import sys
 from claim_check import URL_RE, check_path, check_sha, extract
-from done_gate import _lines, _text
+import gate_common
 GH_COMMIT = re.compile(r"https?://github\.com/[^/?#]+/[^/?#]+/commit/([0-9a-f]{7,40})(?=[?#]|$)",
                        re.I)
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+(?=\S)")
@@ -14,21 +14,17 @@ def urls(text):
                          if m.group().lower().startswith(("http://", "https://")))
 def turn_evidence(path):
     evidence = None
-    for role, content in _lines(path):
-        if role != "user":
-            continue
+    for role, content in gate_common.transcript_lines(path):
+        if role != "user": continue
         results = [b for b in content if isinstance(b, dict)
                    and b.get("type") == "tool_result"] if isinstance(content, list) else []
         if results:
-            if evidence is not None:
-                evidence.extend(_text(b.get("content")) for b in results if not b.get("is_error"))
-        else:
-            evidence = [_text(content)]
+            if evidence is not None: evidence.extend(gate_common.content_text(b.get("content")) for b in results if not b.get("is_error"))
+        else: evidence = [gate_common.content_text(content)]
     return None if evidence is None else "\n".join(evidence)
 def claim_feedback(data, reply):
     evidence = turn_evidence(data["transcript_path"])
-    if evidence is None:
-        return None
+    if evidence is None: return None
     shas, paths = extract(reply)
     evidence_shas, _ = extract(evidence)
     evidence_urls = urls(evidence)
@@ -36,8 +32,7 @@ def claim_feedback(data, reply):
     known_shas.update(m.group(1).lower() for url in evidence_urls if (m := GH_COMMIT.match(url)))
     full_shas = [sha for sha in known_shas if len(sha) == 40]
     repo = data["cwd"]
-    if not os.path.isdir(repo):
-        return None
+    if not os.path.isdir(repo): return None
     missing = [url for url in urls(reply) if url not in evidence_urls]
     missing.extend(sha for sha in shas if sha not in known_shas
                    and sum(full.startswith(sha) for full in full_shas) != 1
@@ -58,8 +53,7 @@ def list_item_count(lines):
                 marker = FENCE.match(line[indent:])
                 if marker:
                     run, rest = marker.groups()
-                    if run[0] == fence[0] and len(run) >= len(fence) and not rest.strip():
-                        fence = ""
+                    if run[0] == fence[0] and len(run) >= len(fence) and not rest.strip(): fence = ""
                 continue
             fence = ""  # an outdented line ends the list item and its fence
         item = LIST_ITEM.match(line)
@@ -70,8 +64,7 @@ def list_item_count(lines):
         marker = FENCE.match(line)
         if marker:
             run, info = marker.groups()
-            if run[0] != "`" or "`" not in info:
-                fence = run
+            if run[0] != "`" or "`" not in info: fence = run
     return count
 def length_feedback(reply):
     lines = reply.splitlines()
@@ -83,8 +76,7 @@ def length_feedback(reply):
     over = []
     for unit, count, key in limits:
         value = os.environ.get(key, "")
-        if value.isascii() and value.isdecimal() and 0 < int(value) < count:
-            over.append("%d %s (limit %s)" % (count, unit, value))
+        if value.isascii() and value.isdecimal() and 0 < int(value) < count: over.append("%d %s (limit %s)" % (count, unit, value))
     return "Shorten the reply: " + ", ".join(over) + "." if over else None
 def main():
     try:
@@ -93,15 +85,12 @@ def main():
                                         for key in ("CHARS", "LINES", "LIST_ITEMS")):
             return
         data = json.load(sys.stdin)
-        if data.get("stop_hook_active"):
-            return
+        if data.get("stop_hook_active"): return
         reply = data.get("last_assistant_message")
-        if not isinstance(reply, str) or not reply.strip():
-            return
+        if not isinstance(reply, str) or not reply.strip(): return
         reasons = [length_feedback(reply)]
         if check_claims:
-            try:
-                reasons.append(claim_feedback(data, reply))
+            try: reasons.append(claim_feedback(data, reply))
             except Exception:
                 pass  # transcript or Git unavailable; keep any independent length finding
         reason = " ".join(filter(None, reasons))
@@ -110,5 +99,4 @@ def main():
                       sys.stdout)
     except Exception:
         return  # fail open
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()

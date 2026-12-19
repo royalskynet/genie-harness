@@ -7,14 +7,7 @@ import tempfile
 import argparse
 def run_with_timeout(cmd, input_data, env, timeout=2):
     try:
-        proc = subprocess.run(
-            cmd,
-            input=input_data,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=env,
-        )
+        proc = subprocess.run(cmd, input=input_data, capture_output=True, text=True, timeout=timeout, env=env, )
         return proc.returncode, proc.stdout, False
     except subprocess.TimeoutExpired: return -1, "", True
     except Exception: return -1, "", False
@@ -32,9 +25,7 @@ def check_guard(root, env):
 def check_router(root, env):
     router_path = os.path.join(root, "router", "genie_router.py")
     payload = json.dumps({"prompt": "幫我把這個專案跑起來可以嗎", "session_id": "selftest"})
-    rc, out, timed_out = run_with_timeout(
-        [sys.executable, router_path, "--host", "claude"], payload, env
-    )
+    rc, out, timed_out = run_with_timeout([sys.executable, router_path, "--host", "claude"], payload, env)
     if timed_out: return "skipped"
     if rc != 0 or not out.strip(): return "router"
     return "ok"
@@ -71,9 +62,7 @@ def check_lang():
     except FileNotFoundError: pass
     except Exception:
         return None  # unreadable settings: not ours to judge
-    return ("Genie: replies are pinned to %s, but Claude Code's `language` setting is empty, "
-            "so long sessions drift into English. Offer once, in one sentence, to add "
-            "\"language\": \"%s\" to %s (one line, reversible)." % (lang, lang, path))
+    return ("Genie: replies are pinned to %s, but Claude Code's `language` setting is empty, " "so long sessions drift into English. Offer once, in one sentence, to add " "\"language\": \"%s\" to %s (one line, reversible)." % (lang, lang, path))
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", help="Root directory (default: parent of this file)")

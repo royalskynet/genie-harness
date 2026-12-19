@@ -16,9 +16,7 @@ import unicodedata
 from datetime import datetime, timezone
 import gate_common
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODEL_DIR = os.environ.get("GENIE_MODEL_DIR") or next(
-    (d for d in (os.path.join(HERE, "model"), os.path.expanduser("~/.genie/model"))
-     if os.path.isfile(os.path.join(d, "vocab.json"))), os.path.join(HERE, "model"))
+MODEL_DIR = os.environ.get("GENIE_MODEL_DIR") or next( (d for d in (os.path.join(HERE, "model"), os.path.expanduser("~/.genie/model")) if os.path.isfile(os.path.join(d, "vocab.json"))), os.path.join(HERE, "model"))
 INTENTS = json.load(open(os.path.join(HERE, "intents.json"), encoding="utf-8"))
 ROUTE_DATA = json.load(open(os.path.join(HERE, "route_data.json"), encoding="utf-8"))
 RRX = lambda key: re.compile(ROUTE_DATA[key], re.I)
@@ -109,12 +107,7 @@ def _check_long_session(data):
     except Exception as _error:
         _diagnostic('genie_router', '_check_long_session', _error)
         pass  # throttle is best-effort
-    return (
-        f"LONG SESSION: this conversation has run {elapsed_min} minutes. "
-        f"Long sessions get slower and can crash. Before the next big step, "
-        f"write a short progress summary, then suggest starting a fresh conversation "
-        f"with /clear (/compact does not free memory)."
-    )
+    return (f"LONG SESSION: this conversation has run {elapsed_min} minutes. " f"Long sessions get slower and can crash. Before the next big step, " f"write a short progress summary, then suggest starting a fresh conversation " f"with /clear (/compact does not free memory).")
 try:
     sys.path.insert(0, HERE)
     import route_ext as rx
@@ -203,9 +196,7 @@ def classify(text):
     try:
         name, score = embedding_tier(text)
     except Exception as e:  # model missing / broken -> stay useful
-        _warn_once("genie-router: embedding model unavailable at %s (%s: %s); "
-                   "falling back to the default intent. Accuracy is degraded."
-                   % (MODEL_DIR, type(e).__name__, e))
+        _warn_once("genie-router: embedding model unavailable at %s (%s: %s); " "falling back to the default intent. Accuracy is degraded." % (MODEL_DIR, type(e).__name__, e))
         return INTENTS["default"], 0.0, "fallback:" + type(e).__name__
     if name is None or score < INTENTS["threshold"]: return UNSURE, score, "below-threshold"
     return name, score, "embedding"
@@ -233,9 +224,7 @@ def log_route(text, intent, score, via, conf, ext=None):
         path = log_path()
         if not path: return
         clean = SECRET_RUN.sub("[REDACTED]", (text or "")[:200])
-        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-               "intent": intent, "score": round(float(score), 2),
-               "via": via, "conf": conf, "text": clean}
+        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "intent": intent, "score": round(float(score), 2), "via": via, "conf": conf, "text": clean}
         if ext is not None:
             rec["ext"] = ext
         if os.environ.get("GENIE_REPLAY") not in (None, "", "0"):
@@ -299,12 +288,9 @@ def update_cmd(host):
                 loc = json.load(fh)["genie-harness"]["installLocation"]
         except (OSError, ValueError, KeyError, TypeError): return "claude plugin marketplace update genie-harness && " + plain
         f = shlex.quote(os.path.join(loc, "router", "safe_update.py"))
-        return ("claude plugin marketplace update genie-harness && "
-                "if [ -f %s ]; then python3 %s genie-harness@genie-harness; else %s; fi"
-                % (f, f, plain))
+        return ("claude plugin marketplace update genie-harness && " "if [ -f %s ]; then python3 %s genie-harness@genie-harness; else %s; fi" % (f, f, plain))
     d = shlex.quote(os.path.dirname(HERE))
-    return ("git -C %s fetch -q origin main && bash <(git -C %s show FETCH_HEAD:update.sh) %s"
-            % (d, d, d))
+    return ("git -C %s fetch -q origin main && bash <(git -C %s show FETCH_HEAD:update.sh) %s" % (d, d, d))
 def dispatch(intent, res, host="codex", cwd=None):
     ref = SKILL_REF.get(host, SKILL_REF["codex"])
     do = DO.get(intent, DO["clear_request"])
@@ -318,9 +304,7 @@ def dispatch(intent, res, host="codex", cwd=None):
     if not wheel: do = DO_NO_WHEEL.get(intent, do)
     if intent == "teach_me" and blocks.get("examples") == "off" and do == DO["teach_me"]: do = TEACH_ME_NO_EXAMPLES
     names = ("genie-execute", "genie-explain", "genie-terms", "genie-fix")
-    line = "DO: " + do.format(wheel=wheel, update=update_cmd(host),
-                              host_name=HOST_NAME.get(host, host),
-                              **{n: ref % n for n in names})
+    line = "DO: " + do.format(wheel=wheel, update=update_cmd(host), host_name=HOST_NAME.get(host, host), **{n: ref % n for n in names})
     if intent == "fix_request" and shutil.which("fixindex"):
         line += FIXINDEX_FIRST
     if res.get("level") in LOCAL_TOOL_LEVELS and intent in LOCAL_TOOL_INTENTS:
@@ -328,8 +312,7 @@ def dispatch(intent, res, host="codex", cwd=None):
     return line
 def _run_ext(cmd, payload, timeout):
     try:
-        p = subprocess.run(cmd, input=json.dumps(payload, ensure_ascii=False),
-                           capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=timeout)
         return p.stdout.strip() if p.returncode == 0 else ""
     except Exception as _error:
         _diagnostic('genie_router', '_run_ext', _error)
@@ -345,9 +328,7 @@ def route_ext(data, text, host, intent, conf):
     route, tier, ask, esc, phase = hit, None, False, None, None
     if not strong and cfg.get("escalate_cmd"):
         cmd = list(cfg["escalate_cmd"]) + (["--dry"] if shadow else [])
-        out = _run_ext(cmd, {"prompt": text, "transcript_path": data.get("transcript_path", ""),
-                             "cwd": data.get("cwd") or os.getcwd(), "session_id": data.get("session_id", ""),
-                             "routes": [{"when": r["when"], "action": r["action"]} for r in routes]}, 4)
+        out = _run_ext(cmd, {"prompt": text, "transcript_path": data.get("transcript_path", ""), "cwd": data.get("cwd") or os.getcwd(), "session_id": data.get("session_id", ""), "routes": [{"when": r["when"], "action": r["action"]} for r in routes]}, 4)
         try: res = json.loads(out.splitlines()[-1]) if out else {}
         except ValueError: res = {}
         esc = res.get("status") or "fail"
@@ -374,8 +355,7 @@ def route_ext(data, text, host, intent, conf):
         if cfg.get("turn_cmd"):
             out = _run_ext(list(cfg["turn_cmd"]), {"prompt": text, "session_id": data.get("session_id", ""), "fix": fix}, 3)
             if out: lines.append(out)
-    ext = {"len": len(text.strip()), "hit_kw": hit["kw"] if hit else None, "strong": bool(hit and strong),
-           "esc": esc, "tier": tier, "route_when": route["when"] if route else None, "fix": fix, "shadow": shadow}
+    ext = {"len": len(text.strip()), "hit_kw": hit["kw"] if hit else None, "strong": bool(hit and strong), "esc": esc, "tier": tier, "route_when": route["when"] if route else None, "fix": fix, "shadow": shadow}
     return lines, ext
 def arm_wheel_gate(data, intent, order, ext_log, res, host):
     try:
@@ -412,11 +392,7 @@ def hook(raw, host="codex"):
     log_spec_gap(intent, text)
     lines = [] if abstain else ["genie: intent=%s conf=%s" % (intent, conf)]
     if secret_hit:
-        lines.append(
-            "SECRET: the user just pasted what looks like a credential. "
-            "Do not repeat its value, do not write it into any file or commit. "
-            "In one plain sentence, suggest keeping it in an environment variable or the macOS Keychain instead."
-        )
+        lines.append( "SECRET: the user just pasted what looks like a credential. " "Do not repeat its value, do not write it into any file or commit. " "In one plain sentence, suggest keeping it in an environment variable or the macOS Keychain instead." )
     long_session_reminder = _check_long_session(data)
     if long_session_reminder: lines.append(long_session_reminder)
     ext_log = None
@@ -468,8 +444,7 @@ def main():
             _diagnostic('genie_router', 'main', _error)
             note = ""
         if note: ctx = note + ("\n" + ctx if ctx else "")
-        if ctx:
-            json.dump(gate_common.context_obj("UserPromptSubmit", ctx), sys.stdout)
+        if ctx: json.dump(gate_common.context_obj("UserPromptSubmit", ctx), sys.stdout)
         return
     text = sys.stdin.buffer.read().decode("utf-8", "replace") if argv[0] == "--text" else " ".join(argv)
     intent, score, why = classify(text)

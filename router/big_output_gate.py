@@ -11,9 +11,7 @@ def _text_of(resp):
     if resp is None: return ""
     if isinstance(resp, str): return resp
     if isinstance(resp, dict):
-        parts = [v for k, v in resp.items()
-                 if k in ("stdout", "stderr", "output", "content", "text",
-                          "result", "error", "message") and isinstance(v, str)]
+        parts = [v for k, v in resp.items() if k in ("stdout", "stderr", "output", "content", "text", "result", "error", "message") and isinstance(v, str)]
         if parts: return "\n".join(parts)
     return json.dumps(resp, ensure_ascii=False)
 def _limit():
@@ -22,20 +20,12 @@ def _limit():
 def _shadow_enabled():
     return os.environ.get("GENIE_BIG_OUTPUT_SHADOW") in ("1", "true", "yes", "on")
 def _shadow_log_path():
-    return os.environ.get(
-        "GENIE_BIG_OUTPUT_SHADOW_LOG",
-        os.path.expanduser("~/.claude/guard-state/big-output-shadow.jsonl"))
+    return os.environ.get( "GENIE_BIG_OUTPUT_SHADOW_LOG", os.path.expanduser("~/.claude/guard-state/big-output-shadow.jsonl"))
 def _write_shadow(data, lines, limit):
     path = _shadow_log_path()
     parent = os.path.dirname(path)
     if parent: os.makedirs(parent, exist_ok=True)
-    rec = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "tool": data.get("tool_name") or "tool",
-        "lines": lines,
-        "limit": limit,
-        "session_id": data.get("session_id"),
-    }
+    rec = { "ts": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"), "tool": data.get("tool_name") or "tool", "lines": lines, "limit": limit, "session_id": data.get("session_id"), }
     with open(path, "a", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
@@ -54,8 +44,7 @@ def main():
             _write_shadow(data, lines, limit)
             kind = "shadow"
             return
-        out = gate_common.context_obj("PostToolUse", WARNING.format(
-            tool=data.get("tool_name") or "tool", lines=lines, limit=limit))
+        out = gate_common.context_obj("PostToolUse", WARNING.format(tool=data.get("tool_name") or "tool", lines=lines, limit=limit))
         json.dump(out, sys.stdout, ensure_ascii=False)
         kind = "warning"
     except Exception: kind = "fail_open"

@@ -9,13 +9,10 @@ import prefs
 DATA = gate_common.load_data("gate_data.json")
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 URL_CHAR = r"""(?:[^\s<>()\[\]`"'“”‘’，。、！？；]|'(?!/>)(?=[\w/%~+@=]))"""
-URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[(?!\^)%s*\])+"
-                    % (URL_CHAR, URL_CHAR, URL_CHAR))
+URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[(?!\^)%s*\])+" % (URL_CHAR, URL_CHAR, URL_CHAR))
 BARE_PATH_RE = re.compile(r"[\w.~+-]*/[\w./+-]*")
 PATH_LITERAL_RE = re.compile(r"[\w.~+ -]*/[\w./+ -]*")
-PATH_TOKEN_RE = re.compile(
-    r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|(?P<path>%s)"
-    % BARE_PATH_RE.pattern)
+PATH_TOKEN_RE = re.compile(r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|(?P<path>%s)" % BARE_PATH_RE.pattern)
 SLASH_COMMAND_RE = re.compile(r"/[\w-]+")
 def path_tokens(text):
     for m in PATH_TOKEN_RE.finditer(text):
@@ -54,10 +51,7 @@ def extract(text):
     return shas, paths
 def check_sha(repo, sha, *, strict=False):
     try:
-        p = subprocess.run(
-            ["git", "-C", repo, "cat-file", "-e", "%s^{commit}" % sha],
-            capture_output=True, timeout=1 if strict else 10,
-            env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
+        p = subprocess.run( ["git", "-C", repo, "cat-file", "-e", "%s^{commit}" % sha], capture_output=True, timeout=1 if strict else 10, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
         return p.returncode == 0
     except Exception:
         if strict:
@@ -102,8 +96,7 @@ def invented_ids(path, last_message=None):
         for t, c in reversed(lines):
             if t == "assistant" and isinstance(c, list) and any(
                     isinstance(b, dict) and b.get("type") == "text" for b in c):
-                claim = "\n".join(b.get("text", "") for b in c
-                                  if isinstance(b, dict) and b.get("type") == "text")
+                claim = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
                 break
     return unsupported_ids(claim or "", evidence)
 def counts_as_run(command):
@@ -123,8 +116,7 @@ def counts_as_run(command):
 def needs_run(path):
     lines = gate_common.transcript_lines(path)
     def typed(c):
-        return isinstance(c, str) or (isinstance(c, list) and not any(
-            isinstance(b, dict) and b.get("type") == "tool_result" for b in c))
+        return isinstance(c, str) or (isinstance(c, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c))
     users = [i for i, (t, c) in enumerate(lines) if t == "user" and typed(c)]
     if not users: return False
     pending = False  # a code edit with no Bash after it
@@ -141,10 +133,6 @@ def needs_run(path):
                 if not str(p).lower().endswith(NOCODE_EXT):
                     pending = True  # unknown path counts as code
     return pending
-def emit(data, reason):
-    if gate_common.defer_write(data.get("session_id"), "done_gate", reason): return "deferred"
-    json.dump(gate_common.stop_block_obj(reason), sys.stdout)
-    return "deny"
 BLAME_REASON = DATA["blame"]["reason"]
 BLAME = re.compile(DATA["blame"]["blame"], re.I)
 DONE = re.compile(DATA["blame"]["done"], re.I)
@@ -176,20 +164,17 @@ def scan(text):
     return hits
 def note(hits):
     parts = "；".join("%s「%s」" % (n, ex) for n, ex in hits[:4])
-    return ("tone_gate: last reply hit AI-tone patterns: %s. Write the next reply "
-            "without them (fixes in genie-humanizer); do not rewrite the last one." % parts)
+    return ("tone_gate: last reply hit AI-tone patterns: %s. Write the next reply " "without them (fixes in genie-humanizer); do not rewrite the last one." % parts)
 GH_COMMIT = re.compile(DATA["claim"]["gh_commit"], re.I)
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+(?=\S)")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 def urls(text):
-    return dict.fromkeys(m.group().rstrip(".,;:!?") for m in URL_RE.finditer(text)
-                         if m.group().lower().startswith(("http://", "https://")))
+    return dict.fromkeys(m.group().rstrip(".,;:!?") for m in URL_RE.finditer(text) if m.group().lower().startswith(("http://", "https://")))
 def turn_evidence(path):
     evidence = None
     for role, content in gate_common.transcript_lines(path):
         if role != "user": continue
-        results = [b for b in content if isinstance(b, dict)
-                   and b.get("type") == "tool_result"] if isinstance(content, list) else []
+        results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] if isinstance(content, list) else []
         if results:
             if evidence is not None: evidence.extend(gate_common.content_text(b.get("content")) for b in results if not b.get("is_error"))
         else: evidence = [gate_common.content_text(content)]
@@ -206,14 +191,10 @@ def claim_feedback(data, reply):
     repo = data["cwd"]
     if not os.path.isdir(repo): return None
     missing = [url for url in urls(reply) if url not in evidence_urls]
-    missing.extend(sha for sha in shas if sha not in known_shas
-                   and sum(full.startswith(sha) for full in full_shas) != 1
-                   and not check_sha(repo, sha, strict=True))
+    missing.extend(sha for sha in shas if sha not in known_shas and sum(full.startswith(sha) for full in full_shas) != 1 and not check_sha(repo, sha, strict=True))
     missing.extend(path for path in paths if not check_path(repo, path))
     if missing:
-        return ("These references could not be verified: %s. Cite evidence from "
-                "this turn, verify them locally, remove them, or explicitly "
-                "mark them as unverified." % ", ".join(missing[:5]))
+        return ("These references could not be verified: %s. Cite evidence from " "this turn, verify them locally, remove them, or explicitly " "mark them as unverified." % ", ".join(missing[:5]))
     return None
 def list_item_count(lines):
     fence = ""
@@ -240,11 +221,7 @@ def list_item_count(lines):
     return count
 def length_feedback(reply):
     lines = reply.splitlines()
-    limits = [
-        ("characters", len(reply), "GENIE_REPLY_MAX_CHARS"),
-        ("lines", len(lines), "GENIE_REPLY_MAX_LINES"),
-        ("list items", list_item_count(lines), "GENIE_REPLY_MAX_LIST_ITEMS"),
-    ]
+    limits = [ ("characters", len(reply), "GENIE_REPLY_MAX_CHARS"), ("lines", len(lines), "GENIE_REPLY_MAX_LINES"), ("list items", list_item_count(lines), "GENIE_REPLY_MAX_LIST_ITEMS"), ]
     over = []
     for unit, count, key in limits:
         value = os.environ.get(key, "")

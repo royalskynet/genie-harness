@@ -24,8 +24,7 @@ def _wheel_trip(state_dir, session_id, fp):
     cli = os.path.expanduser(os.environ.get("GENIE_WHEEL_CLI") or WHEEL_CLI)
     if not os.path.exists(seen) or not os.path.exists(cli): return ""
     try:
-        p = subprocess.run([sys.executable, cli, "force", "trip", fp],
-                           capture_output=True, text=True, timeout=5)
+        p = subprocess.run([sys.executable, cli, "force", "trip", fp], capture_output=True, text=True, timeout=5)
     except Exception: return ""
     return p.stdout.strip() if p.returncode == 0 else ""
 def _sanitize_session_id(sid):

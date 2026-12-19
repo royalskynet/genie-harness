@@ -91,9 +91,7 @@ def ran_wheel(tool_name, tool_input, cwd=""):
         command = str(tool_input.get("command") or "")
         if "wheel_registry.py" in command:
             try:
-                return any(os.path.basename(arg) == "wheel_registry.py"
-                           and os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg))))
-                           for arg in shlex.split(command))
+                return any(os.path.basename(arg) == "wheel_registry.py" and os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg)))) for arg in shlex.split(command))
             except ValueError: return False
         return ".wheel/registry.tsv" in command
     if tool_name in ("Skill", "SlashCommand"):
@@ -154,9 +152,7 @@ def new_paths(tool_name, tool_input):
     if tool_name == "Write": return [str(tool_input.get("file_path") or "")]
     if tool_name == "Bash":
         cmd = str(tool_input.get("command") or "")
-        return [p for line in cmd.splitlines() if HEREDOC.search(line)
-                for seg in SEGMENT.split(line) if HEREDOC.search(seg)
-                for p in REDIRECT.findall(seg)]
+        return [p for line in cmd.splitlines() if HEREDOC.search(line) for seg in SEGMENT.split(line) if HEREDOC.search(seg) for p in REDIRECT.findall(seg)]
     if tool_name == "apply_patch" or tool_name.endswith("apply_patch"): return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []
 def is_new(path, cwd):

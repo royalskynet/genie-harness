@@ -14,8 +14,7 @@ SIGNATURES = {k: re.compile(v, re.I) for k, v in OVERLAP_DATA["signatures"].item
 RECOMMEND = OVERLAP_DATA["recommend"]
 COEXIST = OVERLAP_DATA["coexist"]
 NOTIFY = ("route", "done")
-_EVENTS = {"guard": ("PreToolUse",), "research": None, "style": None,
-           "route": ("UserPromptSubmit",), "done": ("Stop",)}
+_EVENTS = {"guard": ("PreToolUse",), "research": None, "style": None, "route": ("UserPromptSubmit",), "done": ("Stop",)}
 def codex_home():
     return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 def on_claude():
@@ -23,20 +22,17 @@ def on_claude():
 def hooks_file(home=None):
     if home: return os.path.join(home, "hooks.json")
     if on_claude():
-        return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
-                            "settings.json")
+        return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json")
     return os.path.join(codex_home(), "hooks.json")
 def skill_dirs():
     if on_claude():
-        return [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
-                             "skills")]
+        return [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "skills")]
     return [os.path.expanduser("~/.agents/skills"), os.path.join(codex_home(), "skills")]
 def _is_genie(path):
     try: return os.path.realpath(path).startswith(os.path.realpath(GENIE_DIR) + os.sep)
     except Exception: return False
 def wheel_upstream():
-    repo = os.environ.get("GENIE_WHEEL_UPSTREAM") or os.path.join(
-        os.path.expanduser("~"), "dev", "wheel")  # same default as install.sh
+    repo = os.environ.get("GENIE_WHEEL_UPSTREAM") or os.path.join(os.path.expanduser("~"), "dev", "wheel")  # same default as install.sh
     return os.path.join(repo, "skills", "wheel", "SKILL.md")
 def _name(text, rx):
     for seg in re.split(r"[\s/\\'\"]+", text):
@@ -93,8 +89,7 @@ def wheel_available(dirs=None, cwd=None, host=None):
         if root:
             if claude_host: scan_dirs.append(os.path.join(root, ".claude", "skills"))
             else:
-                scan_dirs.extend(os.path.join(root, d, "skills")
-                                 for d in (".agents", ".codex"))
+                scan_dirs.extend(os.path.join(root, d, "skills") for d in (".agents", ".codex"))
         for d in scan_dirs:
             if os.path.exists(os.path.join(d, "wheel")): return True
         claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
@@ -104,8 +99,7 @@ def wheel_available(dirs=None, cwd=None, host=None):
     return False
 def legacy_registries():
     claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    return [os.path.join(claude, "wheel", "registry.tsv"),
-            os.path.join(codex_home(), "wheel", "registry.tsv")]
+    return [os.path.join(claude, "wheel", "registry.tsv"), os.path.join(codex_home(), "wheel", "registry.tsv")]
 def _same_skill(path):
     if _is_genie(path): return True
     ours = wheel_upstream()
@@ -118,21 +112,18 @@ def duplicates(dirs=None):
         p = os.path.join(d, "wheel")
         try:
             if os.path.isdir(p) and not _same_skill(p):
-                out.append(("dup:skill:" + p,
-                            OVERLAP_DATA["duplicate_msgs"]["skill"] % p))
+                out.append(("dup:skill:" + p, OVERLAP_DATA["duplicate_msgs"]["skill"] % p))
         except Exception: pass
         cmd = os.path.join(os.path.dirname(d), "commands", "wheel.md")
         try:
             if os.path.isfile(cmd):
-                out.append(("dup:command:" + cmd,
-                            OVERLAP_DATA["duplicate_msgs"]["command"] % (cmd, p)))
+                out.append(("dup:command:" + cmd, OVERLAP_DATA["duplicate_msgs"]["command"] % (cmd, p)))
         except Exception: pass
     for r in legacy_registries():
         try:
             if os.path.isfile(r) and not (os.path.exists(WHEEL_REGISTRY)
                                           and os.path.samefile(r, WHEEL_REGISTRY)):
-                out.append(("dup:registry:" + r,
-                            OVERLAP_DATA["duplicate_msgs"]["registry"] % (r, WHEEL_REGISTRY)))
+                out.append(("dup:registry:" + r, OVERLAP_DATA["duplicate_msgs"]["registry"] % (r, WHEEL_REGISTRY)))
         except Exception: pass
     return out
 COMPANIONS = [tuple(row) for row in OVERLAP_DATA["companions"]]

@@ -9,8 +9,7 @@ import overlap  # noqa: E402
 LEVELS = ("beginner", "intermediate", "advanced", "expert")
 STATES = ("on", "auto", "off")
 ADVISORS = ("on", "codex", "claude", "off")
-PREFS_DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                         "prefs_data.json"), encoding="utf-8"))
+PREFS_DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "prefs_data.json"), encoding="utf-8"))
 LEVEL_DEFAULTS = PREFS_DATA["level_defaults"]
 REGISTER = PREFS_DATA["register"]
 BLOCK_HINT = PREFS_DATA["block_hint"]
@@ -149,9 +148,7 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     for cap, who in owners.items(): notes.append("owner of %s -> %s (marker)" % (cap, who))
     seen = set(data.get("seen", []))
     fresh = {c: n for c, n in found.items() if any("%s:%s" % (c, x) not in seen for x in n)}
-    ask = {c: n for c, n in fresh.items()
-           if c not in overlap.NOTIFY
-           and c not in owners and c not in (data.get("owners") or {})}
+    ask = {c: n for c, n in fresh.items() if c not in overlap.NOTIFY and c not in owners and c not in (data.get("owners") or {})}
     tell = {c: n for c, n in fresh.items() if c in overlap.NOTIFY}
     new_dups = [(k, m) for k, m in dups if k not in seen]
     if (durable or lvl or owners or adv or ask or tell or new_dups or first_run) and persist:
@@ -162,8 +159,7 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
         if owners: merged.setdefault("owners", {}).update(owners)
         if adv:
             merged["advisor"] = adv.group(1).lower()
-        merged["seen"] = sorted(seen | {"%s:%s" % (c, x) for c, n in found.items() for x in n}
-                                | {k for k, _ in new_dups})
+        merged["seen"] = sorted(seen | {"%s:%s" % (c, x) for c, n in found.items() for x in n} | {k for k, _ in new_dups})
         try:
             save(merged, path)
             data = merged
@@ -200,8 +196,7 @@ STYLE_BLOCKS = ("terms", "examples", "humanize")
 CLI = "python3 " + os.path.abspath(__file__)
 ONBOARDING = PREFS_DATA["onboarding"] % CLI
 def _visible_turn_overrides(res):
-    return {k: v for k, v in res.get("turn_overrides", {}).items()
-            if not (v == "on" and k in ("terms", "research"))}
+    return {k: v for k, v in res.get("turn_overrides", {}).items() if not (v == "on" and k in ("terms", "research"))}
 def _block_diffs(res):
     level_defaults = LEVEL_DEFAULTS.get(res.get("level"), LEVEL_DEFAULTS["beginner"])
     handed = res.get("handed_off", {})
@@ -231,8 +226,7 @@ def _conditional_lines(res):
     if (res.get("level") != "beginner" or res.get("explain_level")) and not handed.get("style"):
         if not lines: lines.append("[genie prefs]")
         lines.append("register: " + REGISTER.get(res["level"], REGISTER["beginner"]))
-    hints = [h for b, h in BLOCK_HINT.items()
-             if b in diffs and diffs[b] != "off"]
+    hints = [h for b, h in BLOCK_HINT.items() if b in diffs and diffs[b] != "off"]
     if hints: lines.append("when to add: " + "; ".join(hints))
     return lines
 def render_context(res, host="codex", part="all", full=False):
@@ -253,17 +247,13 @@ def render_context(res, host="codex", part="all", full=False):
 def _notices(res):
     lines = []
     if res.get("first_run"):
-        for name, why, how in res.get("missing", []):
-            lines.append(PREFS_DATA["notice_missing"] % (name, why, how))
+        for name, why, how in res.get("missing", []): lines.append(PREFS_DATA["notice_missing"] % (name, why, how))
     for cap, names in sorted(res.get("ask_owner", {}).items()):
         other = "/".join(names)
-        lines.append(PREFS_DATA["notice_overlap"] % (
-            other, cap, overlap.CAPS[cap], overlap.RECOMMEND[cap].format(other=other),
-            CLI, cap, names[0], other))
+        lines.append(PREFS_DATA["notice_overlap"] % (other, cap, overlap.CAPS[cap], overlap.RECOMMEND[cap].format(other=other), CLI, cap, names[0], other))
     for cap, names in sorted(res.get("coexist", {}).items()):
         other = "/".join(names)
-        lines.append(PREFS_DATA["notice_coexist"] % (
-            other, cap, overlap.CAPS[cap], overlap.COEXIST[cap].format(other=other)))
+        lines.append(PREFS_DATA["notice_coexist"] % (other, cap, overlap.CAPS[cap], overlap.COEXIST[cap].format(other=other)))
     for msg in res.get("duplicates", []): lines.append("DUPLICATE: " + msg + ". Raise it once, alongside anything else you ask.")
     return lines
 USAGE = PREFS_DATA["usage"] % " | ".join("%s=%s" % (b, s) for b in BLOCKS for s in STATES)
@@ -278,8 +268,7 @@ def main(argv):
             print("  %-9s %-4s (%s)" % (b, block_state(b, data), src))
         for cap, who in sorted(data.get("owners", {}).items()): print("owner: %-8s %s" % (cap, who))
         if data.get("lang"): print("lang: %s" % data["lang"])
-        print("advisor: %s%s" % (data.get("advisor", "off"),
-                                 "" if "advisor" in data else " (default)"))
+        print("advisor: %s%s" % (data.get("advisor", "off"), "" if "advisor" in data else " (default)"))
         print("file: %s" % p)
         return 0
     if args[0] == "path":
@@ -297,8 +286,7 @@ def main(argv):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import advisor as _adv
         count, seconds, nbytes = _adv.usage()
-        print("today: %d consultation%s, %.0fs wall, %d prompt bytes (log: %s)"
-              % (count, "" if count == 1 else "s", seconds, nbytes, _adv.log_path() or "disabled"))
+        print("today: %d consultation%s, %.0fs wall, %d prompt bytes (log: %s)" % (count, "" if count == 1 else "s", seconds, nbytes, _adv.log_path() or "disabled"))
         return 0
     if args[0] == "set" and len(args) >= 2:
         data = load(p)
@@ -331,9 +319,7 @@ def main(argv):
             print("unknown key: %s\n\n%s" % (key, USAGE))
             return 2
         save(data, p)
-        print("saved: level=%s %s %s" % (data["level"],
-                                         json.dumps(data["blocks"], ensure_ascii=False),
-                                         json.dumps(data.get("owners", {}))))
+        print("saved: level=%s %s %s" % (data["level"], json.dumps(data["blocks"], ensure_ascii=False), json.dumps(data.get("owners", {}))))
         return 0
     if args[0] == "clear" and len(args) >= 2:
         data = load(p)

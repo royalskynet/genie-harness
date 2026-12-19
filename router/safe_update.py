@@ -14,8 +14,7 @@ def claude_starts():
             with open(fake, encoding="utf-8") as fh:
                 out = fh.read()
         else:
-            out = subprocess.run(["ps", "-A", "-o", "lstart=,command="], capture_output=True,
-                                 text=True, check=True).stdout
+            out = subprocess.run(["ps", "-A", "-o", "lstart=,command="], capture_output=True, text=True, check=True).stdout
     except (OSError, subprocess.CalledProcessError): return None
     starts = []
     for line in out.splitlines():
@@ -28,8 +27,7 @@ def claude_starts():
     return starts
 def versions(cache):
     if not os.path.isdir(cache): return []
-    return sorted(n for n in os.listdir(cache)
-                  if os.path.isdir(os.path.join(cache, n)) and not os.path.islink(os.path.join(cache, n)))
+    return sorted(n for n in os.listdir(cache) if os.path.isdir(os.path.join(cache, n)) and not os.path.islink(os.path.join(cache, n)))
 def retired_at(path):
     try:
         with open(os.path.join(path, ".retired-at"), encoding="utf-8") as fh:
@@ -82,7 +80,6 @@ def main(argv):
             path = os.path.join(cache, v)
             if os.path.realpath(path) not in live and retired_at(path) is None: mark(path, now)
     finally: shutil.rmtree(backup, ignore_errors=True)
-    print("safe_update: %s; restart a session to use the new version, open ones keep theirs"
-          % " ".join("%s=%s" % (e.get("scope"), e.get("version")) for e in entries))
+    print("safe_update: %s; restart a session to use the new version, open ones keep theirs" % " ".join("%s=%s" % (e.get("scope"), e.get("version")) for e in entries))
     return 1 if failed else 0
 if __name__ == "__main__": sys.exit(main(sys.argv))

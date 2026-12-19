@@ -35,16 +35,13 @@ def configured(data=None, host=None):
 def command_for(kind):
     if kind == "claude":
         exe = _exe(os.environ.get("GENIE_CLAUDE_BIN", "claude"))
-        return [exe, "-p", "--output-format", "text", "--permission-mode", "plan",
-                "--permission-prompts", "none", "--no-session-persistence"]
+        return [exe, "-p", "--output-format", "text", "--permission-mode", "plan", "--permission-prompts", "none", "--no-session-persistence"]
     exe = _exe(os.environ.get("GENIE_CODEX_BIN", "codex"))
-    return [exe, "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
-            "--color", "never", "-"]
+    return [exe, "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-"]
 def _exe(name):
     return shutil.which(name) or name
 def _cap_path():
-    return os.path.join(os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state")),
-                        "advisor-cap.json")
+    return os.path.join(os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state")), "advisor-cap.json")
 def cap_left(today=None):
     try:
         today = today or time.strftime("%Y-%m-%d")
@@ -81,8 +78,7 @@ def log_consult(kind, seconds, prompt_bytes, ok, detail=""):
     try:
         parent = os.path.dirname(path)
         if parent: os.makedirs(parent, exist_ok=True)
-        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": str(kind),
-               "seconds": round(seconds, 1), "prompt_bytes": prompt_bytes, "ok": bool(ok)}
+        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": str(kind), "seconds": round(seconds, 1), "prompt_bytes": prompt_bytes, "ok": bool(ok)}
         if detail:
             rec["detail"] = str(detail)[:80]
         with open(path, "a", encoding="utf-8") as fh:
@@ -126,17 +122,11 @@ def consult(prompt, kind=None, cwd=None, timeout=None, runner=None, host=None):
         seconds = float(timeout if timeout is not None else os.environ.get("GENIE_ADVISOR_TIMEOUT", str(DEFAULT_TIMEOUT)))
     except (TypeError, ValueError): seconds = float(DEFAULT_TIMEOUT)
     env = dict(os.environ)
-    env.update({
-        "GENIE_FOCUS_GATE": "0",
-        "GENIE_ROUTE_EXT": "0",
-        "GENIE_ADVISOR_CHILD": "1",
-        "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
-    })
+    env.update({ "GENIE_FOCUS_GATE": "0", "GENIE_ROUTE_EXT": "0", "GENIE_ADVISOR_CHILD": "1", "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1", })
     run = runner or subprocess.run
     started = time.time()
     try:
-        proc = run(command_for(kind), input=prompt.encode("utf-8", "replace"),
-                   capture_output=True, timeout=seconds, cwd=cwd or None, env=env)
+        proc = run(command_for(kind), input=prompt.encode("utf-8", "replace"), capture_output=True, timeout=seconds, cwd=cwd or None, env=env)
     except Exception:
         log_consult(kind, time.time() - started, prompt_bytes, False, "spawn_or_timeout")
         if os.environ.get("GENIE_ADVISOR_DEBUG"):
@@ -150,8 +140,7 @@ def consult(prompt, kind=None, cwd=None, timeout=None, runner=None, host=None):
         if isinstance(err, bytes): err = err.decode("utf-8", "replace")
         detail = "rc=%s" % getattr(proc, "returncode", "?")
         if os.environ.get("GENIE_ADVISOR_DEBUG"):
-            sys.stderr.write("genie advisor rc=%s: %s%s" % (
-                getattr(proc, "returncode", "?"), err[-400:], chr(10)))
+            sys.stderr.write("genie advisor rc=%s: %s%s" % (getattr(proc, "returncode", "?"), err[-400:], chr(10)))
     if not log_consult(kind, time.time() - started, prompt_bytes, ok, detail):
         return ""  # unwritable log: the answer is unusable, the spend invisible
     if not ok: return ""
@@ -174,18 +163,12 @@ def mention(host=None):
     host = caller(host or _hook_host())
     kind = configured(data, host)
     if kind == "off": return ""
-    return ("A second-opinion adviser (%s CLI) is available: pipe the question and the key "
-            "facts into `%s` -- read-only, one shot -- and weigh its answer "
-            "like a colleague's, not an order." % (kind, _pipe_command(host)))
+    return ("A second-opinion adviser (%s CLI) is available: pipe the question and the key " "facts into `%s` -- read-only, one shot -- and weigh its answer " "like a colleague's, not an order." % (kind, _pipe_command(host)))
 def intro(host=None):
     host = caller(host)
     kind = configured(_safe_prefs(), host)
     if kind == "off": return ""
-    return ("genie-advisor is on (%s CLI). When a choice would change the approach, an error "
-            "repeats, or a doubt would change the delivery, pipe one question and the key "
-            "facts into `%s` and weigh the answer like a colleague's, not an "
-            "order. Leave out secrets and the full conversation; at most a few consultations "
-            "a day." % (kind, _pipe_command(host)))
+    return ("genie-advisor is on (%s CLI). When a choice would change the approach, an error " "repeats, or a doubt would change the delivery, pipe one question and the key " "facts into `%s` and weigh the answer like a colleague's, not an " "order. Leave out secrets and the full conversation; at most a few consultations " "a day." % (kind, _pipe_command(host)))
 def _safe_prefs():
     try:
         import prefs as _prefs
@@ -208,8 +191,7 @@ def parse_verdict(text):
     if verdict not in ("on_track", "off_track", "unclear"): return None
     try: confidence = float(obj.get("confidence", 0))
     except (TypeError, ValueError): confidence = 0.0
-    return {"verdict": verdict, "confidence": max(0.0, min(1.0, confidence)),
-            "reason": str(obj.get("reason") or "")[:500]}
+    return {"verdict": verdict, "confidence": max(0.0, min(1.0, confidence)), "reason": str(obj.get("reason") or "")[:500]}
 def main(argv):
     args = list(argv[1:])
     host = None

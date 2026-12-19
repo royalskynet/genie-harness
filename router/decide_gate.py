@@ -16,8 +16,7 @@ def judge(question):
     if not isinstance(question, dict) or question.get("multiSelect"): return None
     options = [o for o in question.get("options") or [] if isinstance(o, dict)]
     if len(options) < 2: return None
-    blob = " ".join([str(question.get("question") or "")] + [
-        "%s %s" % (o.get("label") or "", o.get("description") or "") for o in options])
+    blob = " ".join([str(question.get("question") or "")] + [ "%s %s" % (o.get("label") or "", o.get("description") or "") for o in options])
     recs = [o for o in options if RECOMMENDED.search(str(o.get("label") or ""))]
     if IRREVERSIBLE.search(blob):
         if len(recs) != 1: return ("lint", LINT % "no single option is marked as the recommendation")
@@ -33,9 +32,7 @@ def log_deny(kind, questions):
         parent = os.path.dirname(path)
         if parent: os.makedirs(parent, exist_ok=True)
         if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES: os.replace(path, path + ".1")
-        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": kind,
-               "question": " | ".join(str((q or {}).get("question") or "")[:200]
-                                      for q in questions if isinstance(q, dict))}
+        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": kind, "question": " | ".join(str((q or {}).get("question") or "")[:200] for q in questions if isinstance(q, dict))}
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except Exception: return

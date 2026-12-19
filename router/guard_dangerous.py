@@ -29,8 +29,7 @@ def _chmod_system(path):
         or bool(re.match(r"^/(?:etc|System|usr|bin|sbin|private/etc|var|opt)(?:/|$)", path))
 def _dev(path):
     return path.startswith("/dev/")
-PREDICATES = {"rootish": _rootish, "always": _always, "system_dir": _system_dir,
-              "device": _device, "chmod_system": _chmod_system, "dev": _dev}
+PREDICATES = {"rootish": _rootish, "always": _always, "system_dir": _system_dir, "device": _device, "chmod_system": _chmod_system, "dev": _dev}
 TARGET_DENY = [(n, p, PREDICATES[k], r) for n, p, k, r in RULES["target_deny"]]
 TARGET_WARN = [tuple(row) for row in RULES["target_warn"]]
 PATH_DENY = [tuple(row) for row in RULES["path_deny"]]
@@ -108,8 +107,7 @@ def _resolve_local_vars(cmd):
     out = cmd
     for name, value, end in sorted(found, key=lambda a: -a[2]):
         if name in ambiguous: continue
-        tail = re.sub(r"\$\{%s\}|\$%s\b" % (re.escape(name), re.escape(name)),
-                      lambda _: value, out[end:])
+        tail = re.sub(r"\$\{%s\}|\$%s\b" % (re.escape(name), re.escape(name)), lambda _: value, out[end:])
         out = out[:end] + tail
     return out
 BASH_DENY_C = [(n, re.compile(p, re.IGNORECASE), r) for n, p, r in BASH_DENY]
@@ -183,9 +181,7 @@ def inspect_read_path(path):
 def _git_changes(cwd):
     import subprocess
     try:
-        out = subprocess.run(["git", "-C", cwd or ".", "status", "--porcelain",
-                              "--untracked-files=all"], capture_output=True, text=True,
-                             timeout=2).stdout
+        out = subprocess.run(["git", "-C", cwd or ".", "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, timeout=2).stdout
     except Exception as _error:
         _diagnostic('guard_dangerous', '_git_changes', _error)
         return None
@@ -229,15 +225,13 @@ def inspect_text(path, text):
         if not line or CONTENT_ALLOW.search(line): continue
         for severity, name, reason in inspect_command(line):
             if name in CONTENT_RULE_NAMES:
-                hits.append((severity, "content:" + name,
-                             "This script would run: " + reason))
+                hits.append((severity, "content:" + name, "This script would run: " + reason))
                 break
         else:
             for name, rx, pred, reason in TARGET_DENY_C:
                 m = rx.search(_blank_quotes(line))
                 if m and pred(_clean_path(m.group(1))):
-                    hits.append(("deny", "content:" + name,
-                                 "This script would run: " + reason))
+                    hits.append(("deny", "content:" + name, "This script would run: " + reason))
                     break
         if hits: return hits[:1]
     return []

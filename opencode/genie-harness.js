@@ -4,18 +4,11 @@ async function runGenieScript(script, input, args = []) {
   const proc = Bun.spawn({
     cmd: ["python3", `${GENIE_DIR}/router/${script}`, ...args],
     env: { ...process.env, GENIE_CALLER: "opencode" },
-    stdin: input ? "pipe" : "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+    stdin: input ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe",
   })
-  if (input) {
-    proc.stdin.write(input)
-    proc.stdin.end()
-  }
+  if (input) { proc.stdin.write(input); proc.stdin.end() }
   const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
+    new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited,
   ])
   return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode }
 }
@@ -27,9 +20,7 @@ function lastUserText(messages) {
     const parts = message.content ?? message.parts
     const text = (Array.isArray(parts) ? parts : [])
       .filter((part) => part?.type === "text" && typeof part.text === "string" && !part.synthetic)
-      .map((part) => part.text)
-      .join("\n")
-      .trim()
+      .map((part) => part.text).join("\n").trim()
     if (text) return text
   }
   return ""
@@ -40,7 +31,7 @@ async function routerContext(text, cwd, sessionID) {
   try {
     return JSON.parse(routerResult.stdout).hookSpecificOutput?.additionalContext ?? ""
   } catch {
-    return "" // Unparseable router output is dropped; the turn runs without it.
+    return ""
   }
 }
 async function guardTool(tool, input, cwd) {
@@ -51,22 +42,16 @@ async function guardTool(tool, input, cwd) {
     const guardResult = await runGenieScript("guard_dangerous.py", JSON.stringify({ tool_input: toolInput, cwd }))
     if (!guardResult.stdout) return
     let guardData
-    try {
-      guardData = JSON.parse(guardResult.stdout)
-    } catch {
-      return
-    }
+    try { guardData = JSON.parse(guardResult.stdout) } catch { return }
     const decision = guardData.hookSpecificOutput
-    if (decision?.permissionDecision === "deny") {
-      throw new Error(`genie-guard: ${decision.permissionDecisionReason}`)
-    }
+    if (decision?.permissionDecision === "deny") throw new Error(`genie-guard: ${decision.permissionDecisionReason}`)
   } catch (error) {
     if (error.message?.includes("genie-guard")) throw error
   }
 }
 async function server({ directory } = {}) {
   const cwd = directory ?? process.cwd()
-  const injected = new Map() // sessionID -> router context for the latest user message
+  const injected = new Map()
   return {
     "chat.message": async (input, output) => {
       const sessionID = input?.sessionID

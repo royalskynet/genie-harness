@@ -13,12 +13,9 @@ test('module exposes one { id, server, setup } plugin (1.x calls server, 2.x cal
   assert.equal(typeof plugin.default.setup, 'function');
 });
 test('a repeated call keeps only its newest output; key order in args does not matter', () => {
-  const m = [
-    msg('user', { type: 'text', text: 'fix it' }),
+  const m = [msg('user', { type: 'text', text: 'fix it' }),
     msg('assistant', { type: 'text', text: 'reading' }, tool('read', { filePath: 'a.ts', limit: 9 }, big('1'))),
-    msg('assistant', tool('read', { filePath: 'b.ts' }, big('2'))),
-    msg('assistant', tool('read', { limit: 9, filePath: 'a.ts' }, big('3'))),
-  ];
+    msg('assistant', tool('read', { filePath: 'b.ts' }, big('2'))), msg('assistant', tool('read', { limit: 9, filePath: 'a.ts' }, big('3')))];
   const r = dedupParts(m);
   assert.equal(r.deduped, 5000);
   assert.match(m[1].parts[1].state.output, /^\[genie-dedup: 5000 chars dropped; the same read call/);
@@ -27,11 +24,8 @@ test('a repeated call keeps only its newest output; key order in args does not m
   assert.equal(m[3].parts[0].state.output, big('3'));
 });
 test('idempotent, and small or different-argument outputs are left alone', () => {
-  const m = [
-    msg('assistant', tool('bash', { command: 'ls' }, 'a\nb')),
-    msg('assistant', tool('bash', { command: 'ls' }, 'a\nb')),
-    msg('assistant', tool('bash', { command: 'ls -la' }, big('x'))),
-  ];
+  const m = [msg('assistant', tool('bash', { command: 'ls' }, 'a\nb')), msg('assistant', tool('bash', { command: 'ls' }, 'a\nb')),
+    msg('assistant', tool('bash', { command: 'ls -la' }, big('x')))];
   assert.deepEqual(dedupParts(m), { deduped: 0, purged: 0 });
   const twice = [msg('assistant', tool('grep', { pattern: 'x' }, big('g'))), msg('assistant', tool('grep', { pattern: 'x' }, big('h')))];
   dedupParts(twice);
@@ -57,12 +51,7 @@ test('messages.transform hook fail-opens on junk and can be switched off', async
   await transform([null, { parts: [null] }]);
   const m = [msg('assistant', tool('read', { f: 1 }, big('a'))), msg('assistant', tool('read', { f: 1 }, big('b')))];
   process.env.GENIE_DEDUP_ENABLED = '0';
-  try {
-    await transform(m);
-    assert.equal(m[0].parts[0].state.output, big('a'));
-  } finally {
-    delete process.env.GENIE_DEDUP_ENABLED;
-  }
+  try { await transform(m); assert.equal(m[0].parts[0].state.output, big('a')) } finally { delete process.env.GENIE_DEDUP_ENABLED }
   await transform(m);
   assert.match(m[0].parts[0].state.output, /^\[genie-dedup/);
 });
@@ -78,24 +67,15 @@ test('Genie Harness server() returns the 1.19 hooks', async () => {
 });
 test('V2 setup: context hook dedups and can be switched off', async () => {
   let contextHook;
-  await plugin.default.setup({
-    session: {
-      hook: async (name, callback) => {
-        assert.equal(name, 'context');
-        contextHook = callback;
-        return { dispose: async () => {} };
-      },
-    },
-  });
+  await plugin.default.setup({ session: { hook: async (name, callback) => {
+    assert.equal(name, 'context');
+    contextHook = callback;
+    return { dispose: async () => {} };
+  } } });
   await contextHook({ messages: [null, { parts: [null] }] });
   const m = [msg('assistant', tool('read', { f: 1 }, big('a'))), msg('assistant', tool('read', { f: 1 }, big('b')))];
   process.env.GENIE_DEDUP_ENABLED = '0';
-  try {
-    await contextHook({ messages: m });
-    assert.equal(m[0].parts[0].state.output, big('a'));
-  } finally {
-    delete process.env.GENIE_DEDUP_ENABLED;
-  }
+  try { await contextHook({ messages: m }); assert.equal(m[0].parts[0].state.output, big('a')) } finally { delete process.env.GENIE_DEDUP_ENABLED }
   await contextHook({ messages: m });
   assert.match(m[0].parts[0].state.output, /^\[genie-dedup/);
 });
@@ -113,12 +93,8 @@ const fakeBun = () => ({
     let input = '';
     const reply = () => JSON.stringify({ hookSpecificOutput: { additionalContext: `routed: ${JSON.parse(input).prompt}` } });
     const lazy = (text) => new ReadableStream({ pull(c) { c.enqueue(new TextEncoder().encode(text())); c.close(); } }, { highWaterMark: 0 });
-    return {
-      stdin: stdin === 'pipe' ? { write: (chunk) => { input += chunk; }, end: () => {} } : undefined,
-      stdout: lazy(reply),
-      stderr: lazy(() => ''),
-      exited: Promise.resolve(0),
-    };
+    return { stdin: stdin === 'pipe' ? { write: (chunk) => { input += chunk; }, end: () => {} } : undefined,
+      stdout: lazy(reply), stderr: lazy(() => ''), exited: Promise.resolve(0) };
   },
 });
 test('V2 setup: context hook routes the 2.x { role, content } message shape', async () => {
@@ -131,15 +107,11 @@ test('V2 setup: context hook routes the 2.x { role, content } message shape', as
   const realBun = globalThis.Bun;
   globalThis.Bun = fakeBun();
   try {
-    const event = {
-      sessionID: 'ses_v2_shape',
-      system: [],
-      messages: [
-        { role: 'user', content: [{ type: 'text', text: 'old ask' }] },
-        { role: 'assistant', content: [{ type: 'text', text: 'done' }] },
-        { role: 'user', content: [{ type: 'text', text: 'fix the login bug' }, { type: 'media', media: {} }] },
-      ],
-    };
+    const event = { sessionID: 'ses_v2_shape', system: [], messages: [
+      { role: 'user', content: [{ type: 'text', text: 'old ask' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'done' }] },
+      { role: 'user', content: [{ type: 'text', text: 'fix the login bug' }, { type: 'media', media: {} }] },
+    ] };
     await contextHook(event);
     assert.deepEqual(event.system, [{ type: 'text', text: 'routed: fix the login bug' }]);
   } finally {

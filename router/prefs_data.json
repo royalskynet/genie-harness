@@ -1,0 +1,76 @@
+{
+ "level_defaults": {
+  "beginner": {
+   "terms": "on",
+   "examples": "on",
+   "steps": "on",
+   "research": "on",
+   "confirm": "on",
+   "humanize": "on"
+  },
+  "intermediate": {
+   "terms": "auto",
+   "examples": "auto",
+   "steps": "auto",
+   "research": "on",
+   "confirm": "on",
+   "humanize": "on"
+  },
+  "advanced": {
+   "terms": "off",
+   "examples": "auto",
+   "steps": "off",
+   "research": "on",
+   "confirm": "on",
+   "humanize": "on"
+  },
+  "expert": {
+   "terms": "off",
+   "examples": "off",
+   "steps": "off",
+   "research": "on",
+   "confirm": "on",
+   "humanize": "on"
+  }
+ },
+ "register": {
+  "beginner": "assume they have never used a computer; daily life (kitchen, post office, game saves); gloss every technical word in a few plain words the first time it appears; explain in 3-5 sentences; an analogy stays within 3 sentences",
+  "intermediate": "tools they already use (spreadsheets, folders, browser tabs); name the real term once; an analogy stays within 3 sentences",
+  "advanced": "adjacent technical ideas (an index, a queue, a lockfile); real terms freely; an analogy stays within 3 sentences",
+  "expert": "none; precise terms, the mechanism, the trade-off, a source link"
+ },
+ "block_hint": {
+  "terms": "terms: gloss a word only if asked or it will come up again, one per reply ($genie-terms)",
+  "examples": "examples: one concrete example only when the abstract version does not land ($genie-explain)",
+  "steps": "steps: show the path first for multi-step work ($genie-execute)"
+ },
+ "cn_to_block": {
+  "百科": "terms",
+  "小百科": "terms",
+  "術語": "terms",
+  "解釋": "terms",
+  "說明": "terms",
+  "步驟": "steps",
+  "拆解": "steps",
+  "類比": "examples",
+  "比喻": "examples",
+  "搜尋": "research",
+  "研究": "research",
+  "社群": "research",
+  "確認": "confirm"
+ },
+ "en_to_block": {
+  "terms": "terms",
+  "term": "terms",
+  "glossary": "terms",
+  "examples": "examples",
+  "example": "examples",
+  "steps": "steps",
+  "step": "steps",
+  "research": "research",
+  "confirm": "confirm",
+  "humanize": "humanize",
+  "explanation": "terms",
+  "explanations": "terms"
+ }
+}

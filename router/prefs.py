@@ -57,50 +57,13 @@ STATES = ("on", "auto", "off")
 # paid model calls, so it lives beside the file, like `owners`.
 ADVISORS = ("on", "codex", "claude", "off")
 
-# Defaults per level. Only consulted for blocks the user has not pinned.
-# `research` is on at every level: knowing how others already solved it is worth
-# a look even for an expert. Off only when the user says so (`!research off`).
-# `humanize` is on at every level too: plain, one-reading sentences cost an expert
-# nothing, and switching them off by level made advanced/expert answers read like
-# a spec. Off only when the user says so (`!humanize off`).
-LEVEL_DEFAULTS = {
-    "beginner": {
-        "terms": "on", "examples": "on", "steps": "on",
-        "research": "on", "confirm": "on", "humanize": "on",
-    },
-    "intermediate": {
-        "terms": "auto", "examples": "auto", "steps": "auto",
-        "research": "on", "confirm": "on", "humanize": "on",
-    },
-    "advanced": {
-        "terms": "off", "examples": "auto", "steps": "off",
-        "research": "on", "confirm": "on", "humanize": "on",
-    },
-    "expert": {
-        "terms": "off", "examples": "off", "steps": "off",
-        "research": "on", "confirm": "on", "humanize": "on",
-    },
-}
-
-# How to explain, per level. Same length budget at every level; what changes is
-# where the analogy comes from. Concrete table per term: $genie-explain.
-# Only the analogy source is injected: what each block *does* is in AGENTS.md,
-# so repeating it here spent a paragraph per turn to say nothing new.
-# An analogy longer than 3 sentences becomes a second thing to understand.
-ANALOGY_CAP = "; an analogy stays within 3 sentences"
-REGISTER = {
-    # Beginner assumes no computer experience at all: every technical word gets a
-    # short gloss the first time, and the whole explanation stays at 3-5 sentences
-    # -- annotating everything is only kind if it stays short.
-    "beginner": "assume they have never used a computer; daily life (kitchen, post "
-                "office, game saves); gloss every technical word in a few plain words "
-                "the first time it appears; explain in 3-5 sentences" + ANALOGY_CAP,
-    "intermediate": "tools they already use (spreadsheets, folders, browser tabs); "
-                    "name the real term once" + ANALOGY_CAP,
-    "advanced": "adjacent technical ideas (an index, a queue, a lockfile); "
-                "real terms freely" + ANALOGY_CAP,
-    "expert": "none; precise terms, the mechanism, the trade-off, a source link",
-}
+# Defaults, level registers, hints, and vocabulary mappings are data. Only
+# blocks that differ from the default or are active this turn are injected.
+PREFS_DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                         "prefs_data.json"), encoding="utf-8"))
+LEVEL_DEFAULTS = PREFS_DATA["level_defaults"]
+REGISTER = PREFS_DATA["register"]
+BLOCK_HINT = PREFS_DATA["block_hint"]
 
 BLOCKS = tuple(LEVEL_DEFAULTS["beginner"].keys())
 
@@ -185,19 +148,8 @@ OWNER_MARKER = re.compile(r"!\s*owner\s+(guard|research|style)\s*=\s*([\w.@-]{1,
 ADVISOR_MARKER = re.compile(r"!\s*advisor\s*(?:=\s*)?(on|codex|claude|off)\b",
                             re.IGNORECASE)
 
-CN_TO_BLOCK = {
-    "百科": "terms", "小百科": "terms", "術語": "terms", "解釋": "terms",
-    "說明": "terms", "步驟": "steps", "拆解": "steps", "類比": "examples",
-    "比喻": "examples", "搜尋": "research", "研究": "research",
-    "社群": "research", "確認": "confirm",
-}
-EN_TO_BLOCK = {
-    "terms": "terms", "term": "terms", "glossary": "terms",
-    "examples": "examples", "example": "examples",
-    "steps": "steps", "step": "steps",
-    "research": "research", "confirm": "confirm", "humanize": "humanize",
-    "explanation": "terms", "explanations": "terms",
-}
+CN_TO_BLOCK = PREFS_DATA["cn_to_block"]
+EN_TO_BLOCK = PREFS_DATA["en_to_block"]
 
 
 def default_path():

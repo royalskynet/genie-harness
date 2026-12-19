@@ -180,7 +180,7 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 - **PostToolUse／PostToolUseFailure**：`Bash|Edit|Write|MultiEdit|NotebookEdit` 跑連敗閘。
 - **Stop**：`stop_gate.py` 單一程序派發完成、歸因、語氣、claim 四個檢查。
 
-五個 skill 以 `genie-harness:<名稱>` 出現；`wheel` 在本 repo 外（`royalskynet/wheel-it`）。移除：`/plugin uninstall genie-harness`。
+Genie skills 以 `genie-harness:<名稱>` 出現；`wheel` 在本 repo 外（`royalskynet/wheel-it`）。移除：`/plugin uninstall genie-harness`。
 
 </details>
 
@@ -189,8 +189,8 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 
 重跑時保留第一次的 `*.bak-genie` 備份，既有備份不會被覆蓋。
 
-- **`~/.agents/skills/{genie-*,wheel}`**：5 個 symlink 指回本 repo 的 `skills/`；`wheel` 指到 `~/dev/wheel`（`royalskynet/wheel-it` 的 clone，`GENIE_WHEEL_UPSTREAM` 可改）。全新安裝時那個 clone 不存在，安裝器印 `skipping wheel` 後繼續；只有原本已有 `wheel` 連結、clone 卻不見時才以「refusing」停下，避免把能用的連結指到空處。
-- **`~/.codex/hooks.json`**：新增或更新 `UserPromptSubmit`（router）與 `PreToolUse`（guard），其他 hook 保留。復原：`mv ~/.codex/hooks.json.bak-genie ~/.codex/hooks.json`。
+- **`~/.agents/skills/{genie-*,ether-code,wheel}`**：每個 skill 一個 symlink 指回本 repo 的 `skills/`；`wheel` 指到 `~/dev/wheel`（`royalskynet/wheel-it` 的 clone，`GENIE_WHEEL_UPSTREAM` 可改）。全新安裝時那個 clone 不存在，安裝器印 `skipping wheel` 後繼續；只有原本已有 `wheel` 連結、clone 卻不見時才以「refusing」停下，避免把能用的連結指到空處。
+- **`~/.codex/hooks.json`**：新增或更新 `UserPromptSubmit`（router）與 `PreToolUse`（guard、wheel、delegate），其他 hook 保留。復原：`mv ~/.codex/hooks.json.bak-genie ~/.codex/hooks.json`。
 - **`~/.codex/config.toml`**：新增或更新 hook 的 `trusted_hash`。復原：`mv ~/.codex/config.toml.bak-genie ~/.codex/config.toml`。
 - **`~/.codex/AGENTS.md`**：只管 `<!-- genie-harness -->` 標記內的區塊，每次安裝或更新都換成最新版；標記外你自己寫的內容不動。復原：`mv ~/.codex/AGENTS.md.bak-genie ~/.codex/AGENTS.md`。
 
@@ -470,7 +470,7 @@ The one exception: handing `guard` to another command guard that is actually ins
 - **PostToolUse / PostToolUseFailure**: fail-streak gate on `Bash|Edit|Write|MultiEdit|NotebookEdit`.
 - **Stop**: `stop_gate.py`, one process dispatching the done, blame, tone, and claim checks.
 
-Five skills appear as `genie-harness:<name>`; `wheel` lives outside this repo (`royalskynet/wheel-it`). Remove with `/plugin uninstall genie-harness`.
+Genie skills appear as `genie-harness:<name>`; `wheel` lives outside this repo (`royalskynet/wheel-it`). Remove with `/plugin uninstall genie-harness`.
 
 </details>
 
@@ -479,8 +479,8 @@ Five skills appear as `genie-harness:<name>`; `wheel` lives outside this repo (`
 
 Re-runs keep the first `*.bak-genie` backup; an existing backup is never overwritten.
 
-- **`~/.agents/skills/{genie-*,wheel}`**: 5 symlinks to this repo's `skills/`; `wheel` points at `~/dev/wheel` (a clone of `royalskynet/wheel-it`, override with `GENIE_WHEEL_UPSTREAM`). On a fresh install without that clone, the installer prints `skipping wheel` and continues. It stops with "refusing" only when a `wheel` link already exists but its clone is gone, so a working link is never pointed at nothing.
-- **`~/.codex/hooks.json`**: adds or refreshes `UserPromptSubmit` (router) and `PreToolUse` (guard); other hooks are kept. Restore: `mv ~/.codex/hooks.json.bak-genie ~/.codex/hooks.json`.
+- **`~/.agents/skills/{genie-*,ether-code,wheel}`**: one symlink per skill to this repo's `skills/`; `wheel` points at `~/dev/wheel` (a clone of `royalskynet/wheel-it`, override with `GENIE_WHEEL_UPSTREAM`). On a fresh install without that clone, the installer prints `skipping wheel` and continues. It stops with "refusing" only when a `wheel` link already exists but its clone is gone, so a working link is never pointed at nothing.
+- **`~/.codex/hooks.json`**: adds or refreshes `UserPromptSubmit` (router) and `PreToolUse` (guard, wheel, delegate); other hooks are kept. Restore: `mv ~/.codex/hooks.json.bak-genie ~/.codex/hooks.json`.
 - **`~/.codex/config.toml`**: adds or refreshes the hooks' `trusted_hash`. Restore: `mv ~/.codex/config.toml.bak-genie ~/.codex/config.toml`.
 - **`~/.codex/AGENTS.md`**: owns only the block inside the `<!-- genie-harness -->` marker and replaces it with the latest on every install or update; your text outside the marker is left alone. Restore: `mv ~/.codex/AGENTS.md.bak-genie ~/.codex/AGENTS.md`.
 

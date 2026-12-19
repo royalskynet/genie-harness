@@ -2,7 +2,6 @@
 """Exercise the registered Claude Stop command with a synthetic transcript."""
 import json
 import os
-import shlex
 import subprocess
 import tempfile
 import unittest
@@ -49,13 +48,15 @@ class ClaimGateTests(unittest.TestCase):
 
     def run_hook(self, reply, *, payload=None, **settings):
         commands = [h["command"] for entry in CONFIG["hooks"]["Stop"]
-                    for h in entry["hooks"] if "/router/claim_gate.py" in h.get("command", "")]
-        self.assertEqual(len(commands), 1, "claim gate must be registered once under Stop")
+                    for h in entry["hooks"] if "/router/stop_gate.py" in h.get("command", "")]
+        self.assertEqual(len(commands), 1, "Stop dispatcher must be registered once under Stop")
         env = {k: v for k, v in os.environ.items() if k not in SETTINGS}
         env.update(settings)
         data = {"cwd": str(self.repo), "transcript_path": str(self.transcript),
                 "last_assistant_message": reply, **(payload or {})}
-        command = shlex.split(commands[0].replace("${CLAUDE_PLUGIN_ROOT}", str(ROOT)))
+        # The registered command is the shared dispatcher; these cases isolate
+        # claim's own opt-in rules through the dispatcher selector.
+        command = [os.environ.get("PYTHON", "python3"), str(ROOT / "router" / "stop_gate.py"), "--only", "claim"]
         p = subprocess.run(command, input=json.dumps(data), env=env, cwd=ROOT,
                            capture_output=True, text=True, timeout=5)
         self.assertEqual((p.returncode, p.stderr), (0, ""))

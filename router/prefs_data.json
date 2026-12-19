@@ -1,0 +1,92 @@
+{
+  "advisor_marker": "!\\s*advisor\\s*(?:=\\s*)?(on|codex|claude|off)\\b",
+  "block_hint": {
+    "examples": "examples: one concrete example only when the abstract version does not land ($genie-explain)",
+    "steps": "steps: show the path first for multi-step work ($genie-execute)",
+    "terms": "terms: gloss a word only if asked or it will come up again, one per reply ($genie-terms)"
+  },
+  "build": "(?:寫|做|弄|建|架|開發)(?:一個|一支|一套|個|支|套)[^，。；\\n]{0,8}?(?:程式|腳本|工具|網站|網頁|app|系統|bot|機器人|外掛|插件|套件|服務|功能|爬蟲|後台|介面|頁面|api)|自己(?:寫|做|刻|造)|從零(?:開始)?(?:寫|做)|自動化|\\b(?:build|write|make|create|code)\\s+(?:me\\s+)?an?\\s+(?:\\w+\\s+){0,3}?(?:app|tool|script|bot|scraper|site|website|service|plugin|extension|cli|api)\\b|\\bfrom scratch\\b",
+  "cn_to_block": {
+    "小百科": "terms",
+    "拆解": "steps",
+    "搜尋": "research",
+    "步驟": "steps",
+    "比喻": "examples",
+    "百科": "terms",
+    "研究": "research",
+    "確認": "confirm",
+    "社群": "research",
+    "術語": "terms",
+    "解釋": "terms",
+    "說明": "terms",
+    "類比": "examples"
+  },
+  "durable_off": "(?:不要|不用|不需要|停止|不|別|勿|stop|don't|do not|no|skip|without)再(?:給|出|附|加|講|說|寫|show|give)[^，。；！？\\n]{0,12}?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)|(?:關掉|停用|永久(?:關閉|停用))(?:掉)?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)|(?:停止|永久|一直)(?:給|出|附|加|講|說|寫|show|give)?[^，。；！？\\n]{0,12}?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)|\\b(?:stop|quit|no more)\\b[^，。；！？\\n]{0,12}?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)",
+  "durable_on": "(?:把|請)?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)(?:重新)?(?:打開|開啟|恢復|加回|回來|enable|turn back on|bring back)|(?:打開|開啟|恢復|加回|回來|enable|turn back on|bring back)(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)",
+  "en_to_block": {
+    "confirm": "confirm",
+    "example": "examples",
+    "examples": "examples",
+    "explanation": "terms",
+    "explanations": "terms",
+    "glossary": "terms",
+    "humanize": "humanize",
+    "research": "research",
+    "step": "steps",
+    "steps": "steps",
+    "term": "terms",
+    "terms": "terms"
+  },
+  "just_code": "\\bjust (?:code|the code|do it|answer)\\b|直接(?:給|說|做|講)(?:我)?(?:程式碼|代碼|重點|答案|結果)",
+  "level_defaults": {
+    "advanced": {
+      "confirm": "on",
+      "examples": "auto",
+      "humanize": "on",
+      "research": "on",
+      "steps": "off",
+      "terms": "off"
+    },
+    "beginner": {
+      "confirm": "on",
+      "examples": "on",
+      "humanize": "on",
+      "research": "on",
+      "steps": "on",
+      "terms": "on"
+    },
+    "expert": {
+      "confirm": "on",
+      "examples": "off",
+      "humanize": "on",
+      "research": "on",
+      "steps": "off",
+      "terms": "off"
+    },
+    "intermediate": {
+      "confirm": "on",
+      "examples": "auto",
+      "humanize": "on",
+      "research": "on",
+      "steps": "auto",
+      "terms": "auto"
+    }
+  },
+  "level_marker": "!\\s*level\\s*(?:=\\s*)?(beginner|intermediate|advanced|expert)\\b",
+  "marker": "!\\s*(?:no[- ]\\s*)?(terms|examples|steps|research|confirm|humanize)\\s*(?:=\\s*)?(on|auto|off)?\\b",
+  "notice_coexist": "COEXIST: %s also does `%s` (%s). Nothing to decide and nothing to turn off: %s. Tell the user once, in one line, so a second nudge is not a surprise.",
+  "notice_missing": "OPTIONAL, not installed: %s (%s). Mention it once, in one line, with how to add it: %s. Do not install it yourself.",
+  "notice_overlap": "OVERLAP: %s also does `%s` (%s). Ask the user once, in the same message as anything else you ask, who should own it, with this advice: %s. On their answer run `%s set owner %s <genie|%s>`. If they pick Genie, offer to turn %s's version off, show the exact change and wait for a yes (it is their config, not Genie's). Do not ask them to compare or merge the rules, and never suggest Genie step aside on its own: say which checks they would lose.",
+  "noun": "(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)",
+  "onboarding": "FIRST RUN. Before answering, introduce Genie in at most 3 short lines: it explains things at the user's level, looks for an existing tool before building one, and stops before anything irreversible. Then ask ONE question, which level fits them: beginner (everyday analogies + glossary) / intermediate (analogies from tools they use) / advanced (adjacent tech, no glossary) / expert (no analogies: mechanism, trade-off, source). Say that at every level Genie still checks how others already solved it before building, since that is worth knowing even for an expert, and that `!research off` turns it off. They can answer `!level <l>` or in plain words; on plain words run `%s set level <l>`. Then answer their message.",
+  "owner_marker": "!\\s*owner\\s+(guard|research|style)\\s*=\\s*([\\w.@-]{1,60})",
+  "register": {
+    "advanced": "adjacent technical ideas (an index, a queue, a lockfile); real terms freely; an analogy stays within 3 sentences",
+    "beginner": "assume they have never used a computer; daily life (kitchen, post office, game saves); gloss every technical word in a few plain words the first time it appears; explain in 3-5 sentences; an analogy stays within 3 sentences",
+    "expert": "none; precise terms, the mechanism, the trade-off, a source link",
+    "intermediate": "tools they already use (spreadsheets, folders, browser tabs); name the real term once; an analogy stays within 3 sentences"
+  },
+  "turn_off": "(?:不要|不用|不需要|停止|不|別|勿|stop|don't|do not|no|skip|without)(?:給|出|附|加|講|說|寫|show|give)?[^，。；！？\\n]{0,12}?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)|\\b(?:no|skip|without)\\s+(?:the\\s+)?(?:glossary|terms?|explanations?|steps?|examples?)\\b",
+  "turn_on": "(什麼是|什麼叫做|教我|講清楚|解釋一下|說明一下|\\bwhat is\\b|\\bexplain\\b|\\bteach me\\b)",
+  "usage": "genie prefs\n  (no args)                 show current settings\n  set level <l>             beginner | intermediate | advanced | expert\n  set owner <job> <who>     guard | research | style -> genie or the other tool\n  set lang <language>       always reply in it (e.g. \"Traditional Chinese\"); \"off\" to follow theirs\n  set advisor <kind>        on | codex | claude | off — Genie-advisor second opinion (default off)\n  advisor usage             today's advisor consultations and their size\n  set <block> <state>       %s\n  clear <block>             back to following your level\n  reset                     forget everything\n  path                      where this file lives\n"
+}

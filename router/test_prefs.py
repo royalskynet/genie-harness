@@ -212,44 +212,47 @@ def test_resolve_never_raises(fails):
             fails.append("resolve(%r) raised %r" % (p, e))
 
 
-def test_block_hints_only_for_blocks_not_off(fails):
-    """AGENTS.md no longer carries the block table, so the hint for an `auto` block
-    must arrive in prefs, and an `off` block must cost nothing."""
+def test_block_hints_only_for_nondefault_blocks(fails):
+    """Default blocks are silent; a non-default on/auto block carries its trigger hint,
+    and an off block costs nothing."""
     beg = prefs.render_context(prefs.resolve("hello", persist=False, data=prefs._blank({})))
-    eq("terms: gloss" in beg, True, "beginner (terms=auto) gets the terms hint", fails)
+    eq(beg, "", "default beginner context is silent", fails)
+    data = prefs._blank({"level": "advanced", "blocks": {"terms": "on"}})
+    ctx = prefs.render_context(prefs.resolve("hello", persist=False, data=data))
+    eq("terms: gloss" in ctx, True, "non-default terms=on gets the terms hint", fails)
     data = prefs._blank({"level": "expert", "blocks": {"terms": "off", "examples": "off"}})
     exp = prefs.render_context(prefs.resolve("hello", persist=False, data=data))
     eq("terms: gloss" in exp, False, "terms=off sends no terms hint", fails)
     eq("examples: one concrete" in exp, False, "examples=off sends no examples hint", fails)
 
 
-def test_context_mentions_the_boundary(fails):
-    """The injected context must state the non-negotiable part out loud. Only the
-    rules the model itself carries out count: the command gate and the host's
-    permission prompts are enforced outside it, so they are not restated."""
+def test_default_context_is_silent_and_boundary_is_in_agents(fails):
+    """Default prefs cost zero per-turn tokens. The enforcement boundary is a standing
+    rule, so it belongs with the other core rules instead of a per-turn repeat."""
     text = prefs.render_context(prefs.resolve("hello", persist=False, data=prefs._blank({})))
-    for needed in ("level=", "terms", "research", "not preference-tunable"):
-        if needed not in text:
-            fails.append("injected context missing %r" % needed)
-    if len(text.splitlines()) > 12:
-        fails.append("injected context too long: %d lines" % len(text.splitlines()))
+    eq(text, "", "default prefs inject nothing", fails)
+    agents = open(os.path.join(os.path.dirname(HERE), "AGENTS.md"), encoding="utf-8").read()
+    for needed in ("不可逆", "寫程式時", "$genie-code"):
+        if needed not in agents:
+            fails.append("AGENTS.md missing core rule %r" % needed)
 
 
-def test_clarity_survives_level_and_style_handoff(fails):
-    """Misread = wrong action, so the clarity rule is not a verbosity preference:
-    it must reach expert (humanize off) and a caveman-owned style (humanize off)."""
-    rule = "one reading per sentence"
+def test_clarity_lives_in_agents_not_every_turn(fails):
+    """Clarity and Taiwan vocabulary are unconditional core rules. They are in the
+    once-per-session context, not repurchased as prefs on every prompt."""
+    agents = open(os.path.join(os.path.dirname(HERE), "AGENTS.md"), encoding="utf-8").read()
+    for needed in ("一句只留一種讀法", "台灣用詞"):
+        eq(needed in agents, True, "clarity core %r missing from AGENTS.md" % needed, fails)
     for lvl in prefs.LEVELS:
         ctx = prefs.render_context(prefs.resolve("hi", data={"level": lvl}, persist=False))
-        eq(rule in ctx, True, "clarity injected at %s" % lvl, fails)
-        eq("Taiwan terms" in ctx, True, "Taiwan vocabulary injected at %s" % lvl, fails)
+        eq("one reading per sentence" in ctx, False, "clarity repeated in prefs at %s" % lvl, fails)
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "prefs.json")
         res = prefs.resolve("!owner style=caveman !humanize off 好", path=path,
                             found={"style": ["caveman"]})
         eq(res["blocks"]["humanize"], "off", "humanize really off in this case", fails)
-        eq(rule in prefs.render_context(res), True, "clarity survives style handoff", fails)
-
+        eq("one reading per sentence" in prefs.render_context(res), False,
+           "style handoff does not resurrect per-turn clarity", fails)
 
 def test_decide_and_proceed_lives_in_agents_only(fails):
     """The standing instruction is to do it without asking, and to stop only for
@@ -267,30 +270,29 @@ def test_decide_and_proceed_lives_in_agents_only(fails):
                 fails.append("prefs repeats what AGENTS.md says at %s: %s" % (lvl, w))
 
 
-def test_translation_and_no_false_balance_at_every_level(fails):
-    """Semantic translation and no-token-counterpoint are honesty rules, not
-    tone: a plain-words report that turns "partly worked" into "done" is a lie
-    the user acts on. They must reach every level and survive humanize off."""
-    rules = ("translate meaning both ways", "never rosier", "error text kept verbatim",
-             "lead with the answer and its confidence", "say how weak it is",
-             "what you already have", "trailing note, never as the argument",
-             "'cannot rule out B' is not an argument")
+def test_translation_and_no_false_balance_live_in_agents(fails):
+    """Semantic translation and no-token-counterpoint are honesty rules. Their short
+    core is session-start context; the full wording is loaded with genie-humanizer."""
+    agents = open(os.path.join(os.path.dirname(HERE), "AGENTS.md"), encoding="utf-8").read()
+    for needed in ("錯誤訊息原文照貼", "不能把部分成功講成完成", "結論先講答案和信心", "缺資料放最後一行備註"):
+        if needed not in agents:
+            fails.append("AGENTS.md missing honesty rule %r" % needed)
+    humanizer = open(os.path.join(os.path.dirname(HERE), "skills", "genie-humanizer", "SKILL.md"), encoding="utf-8").read()
+    for needed in ("語意轉譯", "不能完全排除 B", "缺什麼資料只放最後一行備註"):
+        if needed not in humanizer:
+            fails.append("genie-humanizer missing detail %r" % needed)
     for lvl in prefs.LEVELS:
         ctx = prefs.render_context(prefs.resolve("hi", data={"level": lvl}, persist=False))
-        for w in rules:
-            if w not in ctx:
-                fails.append("%r missing at %s" % (w, lvl))
-    ctx = prefs.render_context(prefs.resolve("!humanize off 好", data={}, persist=False))
-    for w in rules:
-        if w not in ctx:
-            fails.append("%r muted by humanize off" % w)
-
+        if "translate meaning both ways" in ctx:
+            fails.append("honesty detail repeated per turn at %s" % lvl)
 
 def test_stop_cases_and_pinned_lang(fails):
     """A pinned language overrides follow-their-language, for users whose own
     rules say 'always reply in X'."""
     ctx = prefs.render_context(prefs.resolve("Can you add a login page", data={}, persist=False))
-    eq("answer in the user's language" in ctx, True, "default follows their language", fails)
+    eq(ctx, "", "unpinned language is the silent default", fails)
+    agents = open(os.path.join(os.path.dirname(HERE), "AGENTS.md"), encoding="utf-8").read()
+    eq("用他的語言" in agents, True, "AGENTS.md carries follow-their-language", fails)
     ctx = prefs.render_context(prefs.resolve("Can you add a login page",
                                              data={"lang": "Traditional Chinese"}, persist=False))
     eq("always answer in Traditional Chinese" in ctx, True, "pinned lang", fails)
@@ -620,6 +622,38 @@ def test_duplicate_wheel_and_registry(fails):
                 os.environ.pop("GENIE_WHEEL_UPSTREAM", None) if old_up is None else os.environ.__setitem__("GENIE_WHEEL_UPSTREAM", old_up)
 
 
+def test_codex_reports_change_back_to_default(fails):
+    """Codex has no SessionStart hook. A durable change back to the beginner
+    default still has to be told to the model, or the earlier off state wins."""
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "prefs.json")
+        prefs.save(prefs._blank({}), path)
+        home = os.path.join(td, "home")
+        os.makedirs(home)
+        env = dict(os.environ, GENIE_PREFS=path, GENIE_STATE_DIR=os.path.join(td, "state"),
+                   GENIE_ROUTE_EXT="0", GENIE_WHEEL_UPSTREAM=os.path.join(td, "nowhere"),
+                   HOME=home, CODEX_HOME=os.path.join(home, ".codex"),
+                   CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"))
+
+        def ctx(prompt):
+            p = subprocess.run([sys.executable, PREFS_HOOK, "--host", "codex"],
+                               input=json.dumps({"prompt": prompt, "session_id": "prefs-toggle"}),
+                               capture_output=True, text=True, env=env, timeout=30)
+            if p.returncode != 0:
+                fails.append("prefs toggle hook rc=%d: %r" % (p.returncode, p.stderr[-160:]))
+                return ""
+            try:
+                return json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+            except Exception:
+                return ""
+
+        first = ctx("!terms off")
+        eq("changed this message: terms -> off" in first, True, "terms off change reported", fails)
+        second = ctx("!terms on")
+        eq("changed this message: terms -> on" in second, True,
+           "change back to the default is still reported", fails)
+
+
 def test_hook_shape_and_fail_open(fails):
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "prefs.json")
@@ -635,8 +669,8 @@ def test_hook_shape_and_fail_open(fails):
             out = json.loads(p.stdout)["hookSpecificOutput"]
             if out["hookEventName"] != "UserPromptSubmit":
                 fails.append("wrong event name: %r" % out["hookEventName"])
-            if "terms=on" not in out["additionalContext"]:
-                fails.append("asking-for turn did not force terms on")
+            if "genie-explain" not in out["additionalContext"]:
+                fails.append("asking-for turn did not dispatch the explain skill")
         except Exception as e:
             fails.append("hook output not parseable: %r / %r" % (p.stdout[:120], e))
 

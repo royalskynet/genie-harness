@@ -17,8 +17,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DONE = os.path.join(HERE, "done_gate.py")
-BLAME = os.path.join(HERE, "blame_gate.py")
+DONE = os.path.join(HERE, "stop_gate.py")
+BLAME = os.path.join(HERE, "stop_gate.py")
 ROUTER = os.path.join(HERE, "genie_router.py")
 SID = "defer-selftest-1"
 
@@ -57,7 +57,7 @@ def main():
         tp = unrun_edit_transcript(tmp)
 
         # 1. done_gate defers: silent on stdout, note on disk.
-        p = run(DONE, {"transcript_path": tp, "session_id": SID}, env)
+        p = run(DONE, {"transcript_path": tp, "session_id": SID}, env, "--only", "done")
         if p.returncode != 0 or p.stdout.strip():
             fails.append("done_gate did not stay silent: rc=%s out=%r" % (p.returncode, p.stdout[:80]))
         if not os.path.exists(note) or "[done_gate]" not in open(note, encoding="utf-8").read():
@@ -65,7 +65,7 @@ def main():
 
         # 2. blame_gate appends to the same note.
         p = run(BLAME, {"last_assistant_message": "It failed because of a timeout.",
-                        "session_id": SID}, env)
+                        "session_id": SID}, env, "--only", "blame")
         if p.returncode != 0 or p.stdout.strip():
             fails.append("blame_gate did not stay silent: rc=%s out=%r" % (p.returncode, p.stdout[:80]))
         body = open(note, encoding="utf-8").read() if os.path.exists(note) else ""
@@ -88,20 +88,20 @@ def main():
             fails.append("router injected the same note twice")
 
         # 4. other sessions never see this session's note.
-        run(DONE, {"transcript_path": tp, "session_id": SID}, env)
+        run(DONE, {"transcript_path": tp, "session_id": SID}, env, "--only", "done")
         p = run(ROUTER, {"prompt": "hi", "session_id": "someone-else"}, env, "--host", "claude")
         if "deferred from last turn" in p.stdout:
             fails.append("note leaked across sessions")
 
         # 5. no session id -> the old block answer.
-        if not blocked(run(DONE, {"transcript_path": tp}, env)):
+        if not blocked(run(DONE, {"transcript_path": tp}, env, "--only", "done")):
             fails.append("done_gate without session id did not block")
-        if not blocked(run(BLAME, {"last_assistant_message": "The model is too weak."}, env)):
+        if not blocked(run(BLAME, {"last_assistant_message": "The model is too weak."}, env, "--only", "blame")):
             fails.append("blame_gate without session id did not block")
 
         # 6. GENIE_DONE_GATE=block restores blocking even with a session id.
         legacy = dict(env, GENIE_DONE_GATE="block")
-        if not blocked(run(DONE, {"transcript_path": tp, "session_id": SID}, legacy)):
+        if not blocked(run(DONE, {"transcript_path": tp, "session_id": SID}, legacy, "--only", "done")):
             fails.append("GENIE_DONE_GATE=block did not restore blocking")
 
     if fails:

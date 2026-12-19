@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-check for the Stop done gate. Run: python3 router/test_done_gate.py
+"""Self-check for the Stop Stop dispatcher. Run: python3 router/test_stop_gate.py
 
 Two halves and both matter equally:
   * MUST BLOCK -- the gate is worthless if unrun edits walk through.
@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "done_gate.py")
+GATE = os.path.join(HERE, "stop_gate.py")
 
 
 def user(text="fix it", as_list=False):
@@ -228,8 +228,8 @@ def check_hook_registered(fails):
     except Exception as e:
         fails.append("claude/hooks.json has no usable Stop hook: %r" % e)
         return
-    if "done_gate.py" not in cmds:
-        fails.append("claude/hooks.json Stop hook does not reference done_gate.py")
+    if "stop_gate.py" not in cmds:
+        fails.append("claude/hooks.json Stop hook does not reference stop_gate.py")
     if "${CLAUDE_PLUGIN_ROOT}" not in cmds:
         fails.append("claude/hooks.json Stop hook is not plugin-root relative")
 

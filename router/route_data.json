@@ -1,0 +1,74 @@
+{
+  "assumptions": "After acting, end with a short ASSUMPTIONS list on the last line.",
+  "do": {
+    "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
+    "build_request": "use {wheel} Quick first: find what already does this. Give 1-3 real options, never pad; recommend one and wait for go-ahead.",
+    "clear_request": "just do it, run it, then say in one line what changed.",
+    "continue": "carry on with the plan they just accepted; do not ask again.",
+    "degraded": "the intent router could not classify this message (model unavailable). Judge it yourself: build/select -> use {wheel} first; irreversible -> confirm first.",
+    "execute_request": "use {genie-execute}: do every reversible step in one go; stop before an irreversible one.",
+    "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify with real output.",
+    "research_needed": "use {wheel} first: check official docs, community consensus and mature repos before answering.",
+    "risky_action": "say in one plain sentence what this does and whether it can be undone, then wait for a yes.",
+    "risky_ordered": "this mentions an irreversible or public action. If the message itself already orders that exact action, do it and report what it did; otherwise stop for confirmation.",
+    "teach_me": "use {genie-explain}: teach the one key idea at their level, then check they understood.",
+    "update_genie": "they want Genie (精靈) itself updated to the latest version. Run this yourself now, do not hand it to them: `{update}`. Paste the last lines of its real output. Then say in one sentence that it takes effect after restarting {host_name}, and that their settings in ~/.genie are kept.",
+    "user_confused": "use {genie-explain}: find the one stuck point and re-explain only that in plain words."
+  },
+  "do_no_wheel": {
+    "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings.",
+    "build_request": "give 1-3 real options, never pad; recommend one and wait for go-ahead.",
+    "degraded": "the intent router could not classify this message (model unavailable). Judge it yourself; if it is irreversible, confirm first.",
+    "execute_request": "use {genie-execute}: do every reversible step in one go; stop before an irreversible one.",
+    "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify with real output.",
+    "research_needed": "answer from official docs and say how current your source is."
+  },
+  "fixindex_first": " Before anything else run `fixindex find \"<exact error>\"` (their fix log); follow a matching entry. After the fix, record it with `fixindex fi`.",
+  "host_name": {
+    "claude": "Claude Code",
+    "codex": "Codex"
+  },
+  "local_tool_intents": [
+    "build_request",
+    "research_needed",
+    "execute_request",
+    "clear_request",
+    "fix_request"
+  ],
+  "local_tool_levels": [
+    "advanced",
+    "expert"
+  ],
+  "local_tools": " Prefer what is already on this machine (skills, CLIs via `--help`, repo scripts).",
+  "low_build_words": "\\b(?:build|create|make|write|implement|install|choose|pick|select)\\b|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|選哪一?個|哪個好",
+  "low_wheel_do": "DO: Run %s (Quick) before designing, installing, or choosing.",
+  "not_user_turn": "\\s*(?:<\\s*(?:task-notification|local-command-stdout|local-command-stderr|command-message|command-name|command-args|system-reminder|pasted_content|function_results|user-prompt-submit-hook)\\b|\\[(?:Artifact comment sent to Claude|Request interrupted)\\b)",
+  "secret_run": "[A-Za-z0-9_\\-]{24,}",
+  "secret_shapes": [
+    "(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}",
+    "(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}",
+    "(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{30,}",
+    "(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{30,}",
+    "(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}",
+    "(?<![A-Za-z0-9])xox[abpr]-[A-Za-z0-9-]{10,}",
+    "(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}",
+    "(?<![A-Za-z0-9])-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ],
+  "self_update": "(?:更新|升級|升级|update|upgrade)\\s*(?:一下\\s*)?(?:the\\s+)?(?:genie|精靈|精灵)|(?:genie|精靈|精灵)\\s*(?:要|可以)?\\s*(?:更新|升級|升级|update|upgrade)\\s*(?:到|to)?\\s*(?:最新|latest)",
+  "self_update_exclude": "\\b(?:not|never|don['’]t|how|why|when|where|whether)\\b|\\b(?:should|can|could|would)\\s+i\\b|不要|別|别|不想|不用|無需|无需|怎麼|怎么|如何|是否|要不要|^(?:更新|升級|升级)\\s*(?:genie|精靈|精灵)\\s*[嗎吗][?？]?$",
+  "skill_ref": {
+    "claude": "the genie-harness:%s skill",
+    "codex": "$%s"
+  },
+  "spec_done": "\\b(?:acceptance|definition of done|done when|until|so that|(?:must|should) (?:return|output|show|produce|support|pass)|(?:tests?|checks?) pass)\\b|驗收|完成條件|做到|直到|能夠|要能|輸出|回傳|通過測試",
+  "spec_target": "\\b(?:app|api|script|website|site|report|table|file|repo|package|tool|service|branch)\\b|檔案|腳本|網站|程式|工具|報告|表格|套件|分支|專案|服務|`[^`\\n]+`|(?:^|\\s)(?:[\\w.-]+/[\\w./-]+|[\\w-]+\\.[a-z]{1,8})\\b|\\b(?:build|create|make|write|install|run|deploy)\\s+(?:(?:an?|the)\\s+)?(?!(?:an?|the|it|this|that|something|anything|thing|stuff|now|again)\\b)[\\w@./-]+",
+  "teach_me_no_examples": "answer directly at their level, no examples or analogies; check they understood.",
+  "wheel_intents": [
+    "build_request",
+    "research_needed"
+  ],
+  "wheel_ref": {
+    "claude": "the wheel skill (/wheel)",
+    "codex": "$wheel"
+  }
+}

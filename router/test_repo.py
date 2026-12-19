@@ -253,6 +253,20 @@ def test_agents_does_not_duplicate_skill_bodies(fails):
                              "from the other." % (name, s[:70]))
 
 
+def test_plugin_version_matches_changelog(fails):
+    """U1: Claude Code keys plugin updates by manifest version. If the code moves
+    but plugin.json keeps the old version, plugin update says already latest and
+    existing users never receive the new hooks."""
+    plugin = json.loads(read(os.path.join(ROOT, ".claude-plugin", "plugin.json")))
+    m = re.search(r"^## (\d+\.\d+\.\d+)", read(os.path.join(ROOT, "CHANGELOG.md")), re.M)
+    if not m:
+        fails.append("U1: CHANGELOG.md has no version heading")
+    elif m.group(1) != plugin.get("version"):
+        fails.append("U1: plugin.json version %r does not match CHANGELOG.md latest %r; "
+                     "same-version releases are invisible to claude plugin update"
+                     % (plugin.get("version"), m.group(1)))
+
+
 def test_eval_set_is_labelled_honestly(fails):
     """C1: 74 hand-written cases must never be presented as a benchmark."""
     p = os.path.join(ROOT, "router", "eval_set.json")

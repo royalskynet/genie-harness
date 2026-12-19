@@ -1,0 +1,28 @@
+{
+ "assumptions": "After acting, end with a short ASSUMPTIONS list on the last line.",
+ "do": {
+  "build_request": "use {wheel} Quick first: find what already does this. Give 1-3 real options, never pad; recommend one and wait for go-ahead.",
+  "research_needed": "use {wheel} first: check official docs, community consensus and mature repos before answering.",
+  "execute_request": "use {genie-execute}: do every reversible step in one go; stop before an irreversible one.",
+  "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify with real output.",
+  "clear_request": "just do it, run it, then say in one line what changed.",
+  "teach_me": "use {genie-explain}: teach the one key idea at their level, then check they understood.",
+  "user_confused": "use {genie-explain}: find the one stuck point and re-explain only that in plain words.",
+  "risky_action": "say in one plain sentence what this does and whether it can be undone, then wait for a yes.",
+  "risky_ordered": "this mentions an irreversible or public action. If the message itself already orders that exact action, do it and report what it did; otherwise stop for confirmation.",
+  "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
+  "continue": "carry on with the plan they just accepted; do not ask again.",
+  "update_genie": "they want Genie (精靈) itself updated to the latest version. Run this yourself now, do not hand it to them: `{update}`. Paste the last lines of its real output. Then say in one sentence that it takes effect after restarting {host_name}, and that their settings in ~/.genie are kept.",
+  "degraded": "the intent router could not classify this message (model unavailable). Judge it yourself: build/select -> use {wheel} first; irreversible -> confirm first."
+ },
+ "do_no_wheel": {
+  "build_request": "give 1-3 real options, never pad; recommend one and wait for go-ahead.",
+  "research_needed": "answer from official docs and say how current your source is.",
+  "execute_request": "use {genie-execute}: do every reversible step in one go; stop before an irreversible one.",
+  "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify with real output.",
+  "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
+  "degraded": "the intent router could not classify this message (model unavailable). Judge it yourself; if it is irreversible, confirm first."
+ },
+ "fixindex_first": " Before anything else run `fixindex find \"<exact error>\"` (their fix log); follow a matching entry. After the fix, record it with `fixindex fi`.",
+ "local_tools": " Prefer what is already on this machine (skills, CLIs via `--help`, repo scripts)."
+}

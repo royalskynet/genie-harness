@@ -458,47 +458,11 @@ SKILL_REF = {"codex": "$%s", "claude": "the genie-harness:%s skill"}
 # skill or /wheel command, never `genie-harness:wheel`, which no longer exists.
 WHEEL_REF = {"codex": "$wheel", "claude": "the wheel skill (/wheel)"}
 
-ASSUMPTIONS = "After acting, end with a short ASSUMPTIONS list on the last line."
-
-# intent -> what to do this turn. The detailed procedure lives in the named skill;
-# the hook pays for one dispatch line, not a copy of the skill body.
-DO = {
-    "build_request": "use {wheel} Quick first: find what already does this. Give 1-3 real "
-                     "options, never pad; recommend one and wait for go-ahead.",
-    "research_needed": "use {wheel} first: check official docs, community consensus and "
-                       "mature repos before answering.",
-    "execute_request": "use {genie-execute}: do every reversible step in one go; stop before "
-                       "an irreversible one.",
-    "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify "
-                   "with real output.",
-    "clear_request": "just do it, run it, then say in one line what changed.",
-    "teach_me": "use {genie-explain}: teach the one key idea at their level, then check "
-                "they understood.",
-    "user_confused": "use {genie-explain}: find the one stuck point and re-explain only "
-                     "that in plain words.",
-    "risky_action": "say in one plain sentence what this does and whether it can be undone, "
-                    "then wait for a yes.",
-    # A long message that only mentions push / delete / rm is usually a work
-    # order or an approved plan. Waiting for a yes there re-asks what the user
-    # already ordered: Codex sessions stopped on "是否開始？" with the plan approved.
-    "risky_ordered": "this mentions an irreversible or public action. If the message itself "
-                     "already orders that exact action, do it and report what it did; otherwise "
-                     "stop for confirmation.",
-    "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be "
-                         "touched, spend, or who will see the result); if the "
-                         "goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
-    "continue": "carry on with the plan they just accepted; do not ask again.",
-    "update_genie": "they want Genie (精靈) itself updated to the latest version. Run this "
-                    "yourself now, do not hand it to them: `{update}`. Paste the last lines "
-                    "of its real output. Then say in one sentence that it takes effect after "
-                    "restarting {host_name}, and that their settings in ~/.genie are kept.",
-    # No entry for UNSURE on purpose: hook() returns nothing and never calls
-    # dispatch() for it. See the module docstring.
-    # model missing (e.g. still downloading): the label is a placeholder, so
-    # hand the judgment back instead of dispatching "just do it".
-    "degraded": "the intent router could not classify this message (model unavailable). "
-                "Judge it yourself: build/select -> use {wheel} first; irreversible -> confirm first.",
-}
+# Dispatch wording is data: the detailed procedure lives in the named skill,
+# and the hook pays for one dispatch line rather than a copy of the skill body.
+ROUTE_DATA = json.load(open(os.path.join(HERE, "route_data.json"), encoding="utf-8"))
+ASSUMPTIONS = ROUTE_DATA["assumptions"]
+DO = ROUTE_DATA["do"]
 
 WHEEL_INTENTS = ("build_request", "research_needed")
 # Intents where doing something beats describing it, so a senior user should be
@@ -510,21 +474,12 @@ LOCAL_TOOL_LEVELS = ("advanced", "expert")
 # someone senior should be told: what can I run right now, here. Beginner and
 # intermediate users get it as noise -- they cannot read `--help`, and a list of
 # tools to try is another thing to fail at.
-LOCAL_TOOLS = " Prefer what is already on this machine (skills, CLIs via `--help`, repo scripts)."
+LOCAL_TOOLS = ROUTE_DATA["local_tools"]
 # The user turned research off or no wheel is installed: same dispatch, no prior-art search.
-DO_NO_WHEEL = {
-    "build_request": "give 1-3 real options, never pad; recommend one and wait for go-ahead.",
-    "research_needed": "answer from official docs and say how current your source is.",
-    "execute_request": DO["execute_request"],
-    "fix_request": DO["fix_request"],
-    "ambiguous_request": DO["ambiguous_request"],
-    "degraded": "the intent router could not classify this message (model unavailable). "
-                "Judge it yourself; if it is irreversible, confirm first.",
-}
+DO_NO_WHEEL = ROUTE_DATA["do_no_wheel"]
 
 
-FIXINDEX_FIRST = (" Before anything else run `fixindex find \"<exact error>\"` (their fix log); "
-                  "follow a matching entry. After the fix, record it with `fixindex fi`.")
+FIXINDEX_FIRST = ROUTE_DATA["fixindex_first"]
 
 # UserPromptSubmit is a shared pipe: the host also sends turns nobody typed --
 # a finished background task, the stdout of a slash command, a pasted block.

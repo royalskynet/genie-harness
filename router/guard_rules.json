@@ -1,0 +1,271 @@
+{
+ "bash_deny": [
+  [
+   "force-push-protected",
+   "\\bgit\\s+push\\b(?=[^|;&]*(?:\\s--force\\b|\\s--force-with-lease\\b|\\s-f\\b))(?=[^|;&]*\\b(?:main|master|develop|development|production|prod|release)\\b)",
+   "This force-pushes over a shared branch. Commits other people already pulled can disappear permanently. 改做：`git push --force-with-lease`，或先開一個新分支再推上去。"
+  ],
+  [
+   "delete-remote-branch",
+   "\\bgit\\s+push\\b[^|;&]*(?:--delete\\b|\\s:)",
+   "This deletes a remote branch for everyone. 改做：改 `git push origin <branch>:<branch>` 先保留一份，或改成封存（archive）而不是刪。"
+  ],
+  [
+   "rewrite-all-refs",
+   "\\bgit\\b[^|;&]*\\b(?:filter-branch|filter-repo)\\b",
+   "This rewrites every commit in this repository's history. 改做：改用 `git rebase -i` 只改最近幾個 commit，或另開一個分支改寫、原分支留著當備份。"
+  ],
+  [
+   "drop-database",
+   "(?:^|[;&|]\\s*|\\b(?:mysql|mysqldump|psql|sqlite3?|mariadb|sqlcmd)\\b[^|;&]*['\\\"]?\\s*)(?:DROP\\s+(?:DATABASE|SCHEMA)|\\bdropdb\\b)",
+   "This drops a database and every row in it. 改做：先 `mysqldump --all-databases > backup.sql` 匯出備份，再在測試資料庫上試。"
+  ],
+  [
+   "drop-table",
+   "(?:^|[;&|]\\s*|\\b(?:mysql|mysqldump|psql|sqlite3?|mariadb|sqlcmd)\\b[^|;&]*['\\\"]?\\s*)DROP\\s+TABLE\\b",
+   "This drops a table and every row in it. 改做：先 `mysqldump 表名 > 表名.sql` 匯出備份，再拿測試資料庫練一次。"
+  ],
+  [
+   "truncate-table",
+   "(?:^|[;&|]\\s*|\\b(?:mysql|mysqldump|psql|sqlite3?|mariadb|sqlcmd)\\b[^|;&]*['\\\"]?\\s*)TRUNCATE\\b",
+   "This empties a table irreversibly. 改做：改 `DELETE FROM 表名 WHERE ...`（可加 `LIMIT` 分批跑），或先匯出備份。"
+  ],
+  [
+   "db-reset",
+   "\\b(?:prisma\\s+migrate\\s+reset|drizzle-kit\\s+push\\s+--force|rails\\s+db:(?:reset|drop)|alembic\\s+downgrade\\s+base|flyway\\s+clean|sequelize\\s+db:(?:drop|reset))\\b",
+   "This resets the database to an empty state and drops all data. 改做：先 `pg_dump` 匯出備份，或改在測試資料庫跑一次 migrate。"
+  ],
+  [
+   "curl-pipe-shell",
+   "\\b(?:curl|wget|fetch)\\b[^|;&]*\\|\\s*(?:sudo\\s+)?(?:ba|z|k|fi)?sh\\b",
+   "This downloads code from the internet and runs it immediately. Read it before running it. 改做：先 `curl -o install.sh <網址>` 存成檔案，讀過內容再 `bash install.sh`。"
+  ],
+  [
+   "pipe-into-shell",
+   "\\|\\s*(?:sudo\\s+)?(?:ba|z|k|fi)?sh\\b",
+   "This pipes command output straight into a shell (decoded, generated, or otherwise). Read what it would run before running it. 改做：先存成檔案（`... > out.sh`），讀過內容再執行。"
+  ],
+  [
+   "publish-artifact",
+   "\\b(?:npm\\s+publish|yarn\\s+publish|pnpm\\s+publish|twine\\s+upload|cargo\\s+publish|gem\\s+push|nuget\\s+push|docker\\s+push)\\b",
+   "This publishes an artifact that other people and machines can pull. It cannot be pulled back. 改做：先 `npm publish --dry-run` 演練一次，或發到測試版（`npm publish --tag beta`）。"
+  ],
+  [
+   "publish-gh-release",
+   "\\bgh\\s+release\\s+create\\b(?![^|;&\\n]*--draft\\b)",
+   "This publishes a GitHub release. Watchers are notified and its files can be downloaded at once; deleting it later does not undo that. 改做：加 `--draft` 建成草稿（只有 repo 協作者看得到），確認內容後再 `gh release edit <tag> --draft=false`。"
+  ],
+  [
+   "write-credential",
+   "\\b(?:gh\\s+(?:secret|variable)\\s+set|aws\\s+configure\\s+store\\s+credentials|gcloud\\s+auth\\s+application-default\\s+set)\\b",
+   "This writes credentials. Make sure you know exactly where they are going. 改做：改用環境變數（`export TOKEN=...`）或 macOS Keychain，不要把值寫進檔案。"
+  ],
+  [
+   "sudo-privileged",
+   "(?:^|[|;&]\\s*|\\s)sudo\\s+(?!-h\\b|--help\\b|-v\\b)",
+   "This asks for administrator rights. I'd rather we not need them — tell me what you are trying to reach and I'll find a user-level way. 改做：改用使用者層級安裝，例如 `brew install`、`pip install --user`、`npm install`，或先說明你想解決什麼。"
+  ],
+  [
+   "terraform-destroy",
+   "\\bterraform\\s+(?:destroy\\b|apply\\b[^|;&]*-(?:destroy|replace)\\b)",
+   "This destroys or replaces cloud infrastructure, which usually means deleting real running services. 改做：先 `terraform plan -destroy` 看清會動到什麼，或只動單一資源 `terraform destroy -target=...`。"
+  ],
+  [
+   "s3-remove-bucket",
+   "\\baws\\s+s3\\s+(?:rb|rm)\\b[^|;&]*--recursive",
+   "This deletes an entire S3 bucket and everything inside it. 改做：先 `aws s3 sync s3://bucket ./backup` 備份，或只刪一部分前綴 `aws s3 rm s3://bucket/prefix --recursive`。"
+  ],
+  [
+   "cloud-delete",
+   "\\b(?:gcloud|az)\\b[^|;&]*\\sdelete\\b",
+   "This deletes cloud resources. 改做：先 `gcloud compute instances list` 列出資源並加上 `--dry-run` 演練，確認後再刪。"
+  ],
+  [
+   "kubectl-cluster-delete",
+   "\\bkubectl\\s+delete\\b[^|;&]*\\b(?:namespace|node|pvc|persistentvolumeclaim|pv|all)\\b",
+   "This deletes cluster-wide resources and may not be recoverable. 改做：改 `kubectl delete pod <名稱>` 只刪單一資源，或先 `kubectl get ns <名稱> -o yaml > backup.yaml` 備份。"
+  ],
+  [
+   "launch-agent-register",
+   "\\blaunchctl\\s+(?:load\\b|bootstrap\\s+(?!(?:gui|user)/))",
+   "This registers a program that will run automatically on this machine from now on. 改做：改用 `launchctl bootstrap gui/$(id -u) <plist 路徑>` 帶完整 domain target（要收回用 `launchctl bootout gui/$(id -u)/<label>`），或放在專案裡用啟動腳本管理。"
+  ],
+  [
+   "launchctl-domain-bootout",
+   "\\blaunchctl\\s+bootout\\s+(?:(?:gui|user|login)/(?:\\d+|\\$\\(\\s*id\\s+-u\\s*\\)|\\$\\{?UID\\}?)|system)(?=\\s*(?:[;&|]|\\Z))",
+   "This boots out a whole launchd domain: every background program on this machine stops and the login window comes back, and you cannot undo it from a remote session. 改做：改用 `launchctl bootout gui/$(id -u)/<label>` 只停那一個服務。"
+  ],
+  [
+   "shell-profile-write",
+   "[<>]{1,2}\\s*~?/?\\.(?:bashrc|zshrc|bash_profile|profile|zprofile|zshenv)\\b",
+   "This edits a shell startup file, which silently changes how every future terminal behaves. 改做：改寫專案內的 `.env` 或 Makefile，或先 `cp ~/.zshrc ~/.zshrc.bak` 留備份再改。"
+  ],
+  [
+   "git-clean-force",
+   "\\bgit\\s+clean\\b(?=[^|;&]*-[a-zA-Z]*f)(?![^|;&]*-[a-zA-Z]*n)",
+   "This deletes untracked and/or ignored files across the tree. `-n` first if you want to see the list. 改做：先 `git clean -nd` 看清楚清單，確認後才加 `-f`（或 `-x`）。"
+  ],
+  [
+   "python-rmtree-root",
+   "\\b(?:shutil\\.rmtree|fs\\.rmSync|fs\\.rmdirSync|os\\.removedirs)\\s*\\(\\s*['\\\"]?(?:/|~)(?:['\\\")\\s,]|\\Z)",
+   "This deletes a whole directory tree from inside Python, and the filesystem root is not a normal target. 改做：在 Python 裡寫出完整路徑，例如 `shutil.rmtree('/Users/你/專案/build')`。"
+  ],
+  [
+   "os-remove-device",
+   "\\bos\\.(?:remove|unlink)\\s*\\(\\s*['\\\"]?/dev/",
+   "This removes a device node from inside Python. 改做：不要動 `/dev` 底下的節點；改用 `diskutil unmount /dev/diskN` 卸載磁碟區。"
+  ],
+  [
+   "mv-root-to-devnull",
+   "\\bmv\\b[^|;&]*\\s(?:/|~|/\\*|\\$HOME)\\s+/dev/null\\b",
+   "This moves a top-level path to /dev/null, which destroys it. 改做：改用 `rm -rf` 指定確切路徑，或先 `tar czf backup.tgz <路徑>` 備份再刪。"
+  ],
+  [
+   "truncate-device",
+   "\\btruncate\\b[^|;&]*/dev/",
+   "This zeroes a raw device. 改做：改寫一般檔案，例如 `truncate -s 0 app.log`，不要對 `/dev` 底下的裝置。"
+  ],
+  [
+   "find-root-delete",
+   "\\bfind\\s+(?:/|~|\\$HOME|\\*)(?:\\s|$)[^|;&]*-(?:delete|exec\\s+rm|ok\\s)",
+   "This searches from the filesystem root and deletes. Narrow the search path first. 改做：把搜尋根改成專案路徑，例如 `find ~/project -name '*.log' -delete`。"
+  ],
+  [
+   "unlink-device",
+   "\\bunlink\\b[^|;&]*/dev/",
+   "This removes a device node. 改做：不要刪 `/dev` 底下的節點；改用 `diskutil unmount /dev/diskN`。"
+  ],
+  [
+   "shell-history-wipe",
+   "(?:\\bhistory\\s+-c\\b|\\brm\\b[^|;&]*~?/?\\.(?:bash_history|zsh_history|local/share/fish/fish_history))",
+   "This erases your shell history, which is usually the only record of what a command did. 改做：先 `history | grep 關鍵字 > ~/history-backup.txt` 留一份，或用 `history -d 行號` 只刪一筆。"
+  ],
+  [
+   "filesystem-wipe",
+   "(?:^|[;&|]\\s*)\\s*\\b(?:mkfs(?:\\.\\w+)?|fdisk|parted|diskutil\\s+\\w*\\b(?:erase|reformat|partition)\\w*|shred|wipefs)\\b",
+   "This reformats or wipes a drive. Everything on it is gone. 改做：先 `diskutil list` 確認是哪一顆，格式化隨身碟時寫明確的 `/dev/diskN`。"
+  ]
+ ],
+ "target_deny": [
+  [
+   "rm-rootish",
+   "\\brm\\b(?=[^|;&]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-[a-z]*r\\b))([^|;&]+?)\\s*(?:$|[;&|])",
+   "rootish",
+   "This points `rm` at the filesystem root or your whole home folder. If you really mean it, say so and I'll narrow the path to the exact directory first. 改做：寫出要刪的資料夾完整路徑，例如 `rm -rf ~/project/build`。"
+  ],
+  [
+   "rm-no-preserve-root",
+   "\\brm\\b([^|;&]*?)--no-preserve-root",
+   "always",
+   "This deletes from the filesystem root and cannot be undone. 改做：改用確切路徑，例如 `rm -rf ~/project/build`；真的非刪根目錄不可，跟我說明原因再說。"
+  ],
+  [
+   "rm-recursive-system",
+   "\\brm\\b(?=[^|;&]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-[a-z]*r\\b))([^|;&]+?)\\s*(?:$|[;&|])",
+   "system_dir",
+   "This recursively deletes a system directory. 改做：改用套件自己的移除方式（`brew uninstall`、`npm uninstall`），或交給管理員處理，不要自己動系統資料夾。"
+  ],
+  [
+   "rm-device",
+   "\\brm\\b(?=[^|;&]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-[a-z]*r\\b))([^|;&]+?)\\s*(?:$|[;&|])",
+   "device",
+   "This recursively deletes a disk or a mounted volume. 改做：改 `diskutil unmount /dev/diskN` 卸載，或只刪磁碟區裡明確的檔案路徑。"
+  ],
+  [
+   "chmod-777-system",
+   "\\bchmod\\b(?=[^|;&]*\\s-R\\b)(?=[^|;&]*\\b777\\b)([^|;&]+?)\\s*(?:$|[;&|])",
+   "chmod_system",
+   "This makes a system directory world-writable. 改做：只對專案目錄 chmod，或改用 `sudo chown` 指定擁有者。"
+  ],
+  [
+   "dd-to-device",
+   "\\bdd\\b[^|;&]*\\bof=(\\S+)",
+   "dev",
+   "This writes raw bytes straight onto a device and destroys whatever is there. 改做：改寫到一般檔案，例如 `dd if=... of=./disk.img`，或先 `diskutil unmountDisk /dev/diskN`。"
+  ],
+  [
+   "disk-device-write",
+   "\\b(?:diskutil\\s+\\w+|(?:cat|cp|mv|tee)\\b[^|;&]*)(\\s+)?(/dev/disk\\d\\S*)",
+   "always",
+   "This writes directly to a raw disk device. 改做：改寫到一般檔案，或先卸載磁碟區（`diskutil unmount /dev/diskN`）。"
+  ]
+ ],
+ "target_warn": [
+  [
+   "rm-home-tree",
+   "\\brm\\b(?=[^|;&]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-[a-z]*r\\b))([^|;&]+?)\\s*(?:$|[;&|])",
+   "This recursively deletes from your home folder. Before running it, say out loud which directory you expect to disappear, so we can confirm it is a project folder and not something else."
+  ],
+  [
+   "dd-raw",
+   "\\bdd\\b[^|;&]*\\bif=\\S+",
+   "`dd` writes to the target device directly and cannot be undone. Check `of=` before running."
+  ]
+ ],
+ "path_deny": [
+  [
+   "system-dir",
+   "^/(?:etc|System|usr|bin|sbin|private/etc|var/db|private/var/db|private/tmp/launchd)(?:/|$)",
+   "This writes into a system directory that macOS protects. It usually needs admin rights, which we should avoid. 改做：改寫到專案內的路徑，系統設定用專案自己的設定檔。"
+  ],
+  [
+   "launch-daemon",
+   "^/(?:Library/Launch(?:Daemons|Agents)|System/Library/LaunchDaemons)(?:/|$)",
+   "This installs a program that will run automatically on this machine. 改做：plist 放在專案裡、用專案腳本管理啟動，不要寫進 /Library。"
+  ],
+  [
+   "private-key",
+   "^~?/?\\.ssh/(?:id_|authorized_keys)",
+   "This is an SSH private key. Writing to it can lock you out of your servers. 改做：不要動 `~/.ssh` 底下的金鑰，改在專案內用測試金鑰。"
+  ],
+  [
+   "cloud-credentials",
+   "^~?/?\\.(?:aws/(?:credentials|config)|config/gcloud/credentials\\.db|kube/config|docker/config\\.json)$",
+   "This is a credential file for a cloud or container tool. 改做：用環境變數，或走工具自己的登入流程（`aws configure`、`gcloud auth login`、`docker login`）。"
+  ],
+  [
+   "agent-credentials",
+   "^~?/?\\.(?:codex/auth\\.json|claude\\.json|npmrc|pypirc|gem/credentials)$",
+   "This is a credential or token file. Writing here can leak or destroy your access. 改做：改用環境變數（`export NPM_TOKEN=...`），不要手寫 token 檔。"
+  ]
+ ],
+ "path_warn": [
+  [
+   "home-dotfile",
+   "^~?/?\\.(?:config|local/share|gitconfig|netrc|ssh/config|nvmrc|bashrc|zshrc)",
+   "This edits a personal configuration file. It affects every project on this machine, so let's make sure the change is what you want."
+  ]
+ ],
+ "git_warn": [
+  [
+   "git-discard-changes",
+   "dirty",
+   "\\bgit\\s+(?:reset\\b[^|;&]*--hard|checkout\\b[^|;&]*\\s--(?:\\s|$)|checkout\\s+\\.(?:\\s|$)|restore\\b(?![^|;&]*--staged))",
+   "This throws away changes that were never saved in git, and git cannot bring them back. Tell the user which files have unsaved changes and get a yes first, or `git stash` them."
+  ],
+  [
+   "git-stash-destroy",
+   null,
+   "\\bgit\\s+stash\\s+(?:clear|drop)\\b",
+   "This permanently deletes saved-aside work (stashes). Check `git stash list` with the user first."
+  ],
+  [
+   "git-branch-force-delete",
+   null,
+   "\\bgit\\s+branch\\s+[^|;&]*(?:-D\\b|--delete\\s+--force|-df\\b)",
+   "This deletes a branch even if its work was never merged anywhere. Use `-d` (lower case), which refuses when work would be lost."
+  ],
+  [
+   "secret-staged",
+   "secret",
+   "\\bgit\\s+(?:add\\b|commit\\b[^|;&]*\\s-[a-zA-Z]*a)",
+   "A file that looks like passwords or API keys (.env, *.pem, *.key, credentials) is about to go into git. Once pushed, the keys are public and must be replaced. Add it to .gitignore first and tell the user."
+  ],
+  [
+   "repo-public",
+   null,
+   "\\bgh\\s+repo\\s+(?:create\\b[^|;&]*--public|edit\\b[^|;&]*--visibility[=\\s]+public)",
+   "This makes the repository visible to everyone on the internet. Confirm with the user, and check it holds no keys or personal data first."
+  ]
+ ]
+}

@@ -492,7 +492,7 @@ def render_context(res, host="codex", part="all", full=False):
     lines = []
     if part in ("all", "static") or full or (part == "turn" and (changed or res.get("explain_level"))):
         lines = _conditional_lines(res)
-    if part == "turn" and changed:
+    if part in ("all", "turn") and changed:
         if not lines:
             lines.append("[genie prefs]")
         lines.append("changed this message: " + ("; ".join(res["changes"]) or "turn-only override"))

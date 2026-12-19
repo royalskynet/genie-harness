@@ -622,6 +622,38 @@ def test_duplicate_wheel_and_registry(fails):
                 os.environ.pop("GENIE_WHEEL_UPSTREAM", None) if old_up is None else os.environ.__setitem__("GENIE_WHEEL_UPSTREAM", old_up)
 
 
+def test_codex_reports_change_back_to_default(fails):
+    """Codex has no SessionStart hook. A durable change back to the beginner
+    default still has to be told to the model, or the earlier off state wins."""
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "prefs.json")
+        prefs.save(prefs._blank({}), path)
+        home = os.path.join(td, "home")
+        os.makedirs(home)
+        env = dict(os.environ, GENIE_PREFS=path, GENIE_STATE_DIR=os.path.join(td, "state"),
+                   GENIE_ROUTE_EXT="0", GENIE_WHEEL_UPSTREAM=os.path.join(td, "nowhere"),
+                   HOME=home, CODEX_HOME=os.path.join(home, ".codex"),
+                   CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"))
+
+        def ctx(prompt):
+            p = subprocess.run([sys.executable, PREFS_HOOK, "--host", "codex"],
+                               input=json.dumps({"prompt": prompt, "session_id": "prefs-toggle"}),
+                               capture_output=True, text=True, env=env, timeout=30)
+            if p.returncode != 0:
+                fails.append("prefs toggle hook rc=%d: %r" % (p.returncode, p.stderr[-160:]))
+                return ""
+            try:
+                return json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+            except Exception:
+                return ""
+
+        first = ctx("!terms off")
+        eq("changed this message: terms -> off" in first, True, "terms off change reported", fails)
+        second = ctx("!terms on")
+        eq("changed this message: terms -> on" in second, True,
+           "change back to the default is still reported", fails)
+
+
 def test_hook_shape_and_fail_open(fails):
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "prefs.json")

@@ -2,6 +2,12 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## Unreleased
+
+- 注入改為按需：AGENTS.md 開場從 3422 降到 1663 字元；router 只在可行动的意圖給一行 `DO:`，eval_set 每輪平均注入從 1816 降到約 135 字元；wheel 沒安裝時 router 與 wheel_gate 完全靜默。 · Conditional injection: AGENTS.md session-start text drops from 3422 to 1663 characters; the router emits one `DO:` line only for actionable intents, cutting eval-set per-turn injection from 1816 to about 135 characters on average; with wheel absent, both the router and wheel gate stay silent.
+- 四個 Claude Code Stop hook 合成 `stop_gate.py` 單一程序派發，規則與判定不變。 · The four Claude Code Stop hooks now share one `stop_gate.py` process, with unchanged rules and decisions.
+- 災難指令、路由 dispatch、prefs 的靜態表改成 JSON 資料；刪除沒有入口的 transcript_usage、gate_stats 與 claim_check CLI。 · Static guard, router-dispatch, and prefs tables moved to JSON; unreachable transcript_usage, gate_stats, and the claim_check CLI were removed.
+
 ## 0.6.0 — 2026-12-09
 
 - 新增 Genie-advisor（預設關閉）：借鏡 Claude Code 的 advisor，並照其社群抱怨修正三點——不重送整份對話（問題上限 4 KiB、回答 2 KiB）、花費可見（每筆諮詢一行 metadata 到 `~/.genie/advisor.jsonl`，`python3 router/prefs.py advisor usage` 查當日）、防迴圈（全機每日 3 次兩家宿主共用、顧問子程序不能再諮詢）。`!advisor on` 開啟（自動選另一家 CLI），`!advisor codex|claude` 指定，`!advisor off` 關閉。開啟後每個 session 注入一次操作說明；連敗閘與輪子閘介入時附上調用方式，模型自己決定要不要問。Windows 上兩家 CLI 的 npm `.CMD` shim 需要完整路徑才能起子程序；stdin 一律 UTF-8 bytes，cp950 環境不再被 codex 拒收。 · New Genie-advisor (off by default), borrowing Claude Code's advisor pattern with three fixes informed by its community complaints: no full-transcript re-reads (prompts capped at 4 KiB, answers at 2 KiB), visible spend (one metadata line per consult in `~/.genie/advisor.jsonl`, `python3 router/prefs.py advisor usage`), and loop guards (3 consults per machine per day across both hosts, the adviser's own child cannot consult). `!advisor on` enables with the other host's CLI, `!advisor codex|claude` picks one, `!advisor off` stops everything. Enabled sessions get the how-to line once; the fail-streak and wheel gates surface it again exactly when a second opinion pays. On Windows both CLIs are npm `.CMD` shims that need full paths to spawn; stdin is always UTF-8 bytes so cp950 locales no longer get prompts rejected.

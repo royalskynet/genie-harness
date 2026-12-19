@@ -178,7 +178,7 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 - **UserPromptSubmit**：意圖路由 `--host claude`；你貼了金鑰時提醒別複述；長 session 提醒預設關閉，設 `GENIE_LONG_SESSION_MIN=<分鐘>` 才開；每 24 則訊息重送一次 prefs 規則，免得長對話裡被沖淡，`GENIE_PREFS_REFRESH=<N>` 調整、`0` 關閉。
 - **PreToolUse**：`Bash|Write|Edit|MultiEdit|NotebookEdit|Read` 跑災難指令閘；`Write|ExitPlanMode|Skill|SlashCommand|Bash` 跑輪子閘。
 - **PostToolUse／PostToolUseFailure**：`Bash|Edit|Write|MultiEdit|NotebookEdit` 跑連敗閘。
-- **Stop**：完成閘。
+- **Stop**：`stop_gate.py` 單一程序派發完成、歸因、語氣、claim 四個檢查。
 
 五個 skill 以 `genie-harness:<名稱>` 出現；`wheel` 在本 repo 外（`royalskynet/wheel-it`）。移除：`/plugin uninstall genie-harness`。
 
@@ -251,7 +251,8 @@ router/
   overlap.py               找出也在做 guard／research／style 的其他工具
   guard_dangerous.py       PreToolUse：擋災難指令，模糊的先警告
   wheel_gate.py            PreToolUse：要找輪子的那一輪，新檔與 ExitPlanMode 擋到跑過 wheel
-  done_gate.py             Stop（Claude Code 限定）：改了程式檔卻沒跑，或引用沒出現過的 commit／issue → 擋一次
+  stop_gate.py             Stop（Claude Code 限定）：單一程序派發下面四個檢查
+  done_gate.py             改了程式檔卻沒跑，或引用沒出現過的 commit／issue → 擋一次
   decide_gate.py           PreToolUse(AskUserQuestion)：可逆且已有建議 → 照做不問；不可逆缺建議或理由 → 重問
   fail_streak.py           PostToolUse(Failure)：同指令或同檔連敗 2 次 → 停下重讀、先排除替代原因
   blame_gate.py            Stop（Claude Code 限定）：怪模型或 timeout 卻沒列替代原因 → 擋一次
@@ -467,7 +468,7 @@ The one exception: handing `guard` to another command guard that is actually ins
 - **UserPromptSubmit**: intent router `--host claude`; warns when you paste a key; long-session reminder is off by default; set `GENIE_LONG_SESSION_MIN=<minutes>` to enable; re-sends the prefs rules every 24th prompt so they do not fade in a long session (`GENIE_PREFS_REFRESH=<N>`, `0` = off).
 - **PreToolUse**: catastrophic-command gate on `Bash|Write|Edit|MultiEdit|NotebookEdit|Read`; wheel gate on `Write|ExitPlanMode|Skill|SlashCommand|Bash`.
 - **PostToolUse / PostToolUseFailure**: fail-streak gate on `Bash|Edit|Write|MultiEdit|NotebookEdit`.
-- **Stop**: done gate.
+- **Stop**: `stop_gate.py`, one process dispatching the done, blame, tone, and claim checks.
 
 Five skills appear as `genie-harness:<name>`; `wheel` lives outside this repo (`royalskynet/wheel-it`). Remove with `/plugin uninstall genie-harness`.
 
@@ -540,7 +541,8 @@ router/
   overlap.py               finds other tools doing guard / research / style
   guard_dangerous.py       PreToolUse: deny catastrophic commands, warn on ambiguous ones
   wheel_gate.py            PreToolUse: on a prior-art turn, new files and ExitPlanMode wait for wheel
-  done_gate.py             Stop (Claude Code only): edited code and ran nothing, or cited an unseen commit/issue → block once
+  stop_gate.py             Stop (Claude Code only): one process dispatching the four checks below
+  done_gate.py             edited code and ran nothing, or cited an unseen commit/issue → block once
   decide_gate.py           PreToolUse(AskUserQuestion): reversible with a recommendation → do it; irreversible without one → re-ask
   fail_streak.py           PostToolUse(Failure): same command or file fails twice → stop, re-read, rule out alternatives
   blame_gate.py            Stop (Claude Code only): blames model or timeout with no alternative cause → block once

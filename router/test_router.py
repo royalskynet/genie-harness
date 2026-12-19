@@ -330,6 +330,25 @@ def test_route_log(fails):
         if len(lines) != 2:
             fails.append("route log: second prompt did not append a second line")
 
+        secret_cases = [
+            ("幫我看 " + "AK" + "IAQWERTYUIOPASDFGH", ["QWERTYUIOPASDFGH"], True),
+            ("幫我看 -----BEGIN RSA PRIVATE " + "KEY-----\n" + "MIIEow" + "IBAAKCAQEAabc\n-----END RSA PRIVATE " + "KEY-----", ["MIIEow", "PRIVATE KEY"], True),
+            ("幫我" + "跑起來 " * 46 + "AK" + "IAQWERTYUIOPASDFGH", ["AKIAQWERTY"], True),
+            ("幫我看 " + "AI" + "za" + "SyA_" + "sk-" + "B" * 28, ["AIzaSyA", "BBBBBBBB"], True),
+        ]
+        for prompt, leaks, want_marker in secret_cases:
+            os.remove(os.path.join(tmp, "route.log"))
+            recs = logged(prompt=prompt, want_do=False)
+            if len(recs) != 1:
+                fails.append("route log: key shape prompt wrote %d records" % len(recs))
+                continue
+            blob = json.dumps(recs[0], ensure_ascii=False)
+            for leak in leaks:
+                if leak in blob:
+                    fails.append("route log: key shape leaked into the log: %r" % recs[0])
+            if want_marker and "[REDACTED]" not in recs[0].get("text", ""):
+                fails.append("route log: key shape was not redacted: %r" % recs[0].get("text"))
+
         # 200-char cap
         os.remove(os.path.join(tmp, "route.log"))
         long_recs = logged(prompt="幫我" + "跑起來 " * 80, want_do=False)

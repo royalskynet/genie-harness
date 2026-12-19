@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## 0.7.1 — 2026-12-20
+
+- route.log 的遮蔽補上所有已知金鑰形狀：AWS `AKIA…`、PEM 私鑰整塊，以及原本偵測得到卻沒遮的其他形狀；改成先遮蔽全文再截 200 字，跨過截斷點的金鑰不再漏出片段。 · route.log redaction now covers every known key shape (AWS `AKIA…`, whole PEM private-key blocks, and the other shapes the hook already detected but did not mask), and redacts the full prompt before the 200-character cut so a key straddling the cut no longer leaks a fragment.
+
 ## 0.7.0 — 2026-12-19
 
 - 注入改為按需：AGENTS.md 開場從 3422 降到 1663 字元；router 只在可行動的意圖給一行 `DO:`，eval_set 每輪平均注入從 1816 降到 154 字元；預設 prefs 平常靜默，說看不懂或人話時才注入等級口吻；wheel 沒安裝時 router 與 wheel_gate 完全靜默。 · Conditional injection: AGENTS.md session-start text drops from 3422 to 1663 characters; the router emits one `DO:` line only for actionable intents, cutting eval-set per-turn injection from 1816 to 154 characters on average; default prefs are normally silent, while confusion/plain-language prompts load the level register; with wheel absent, both the router and wheel gate stay silent.

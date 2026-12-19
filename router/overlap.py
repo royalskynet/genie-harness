@@ -180,9 +180,11 @@ def scan(home=None, dirs=None):
 
 
 WHEEL_REGISTRY = os.path.expanduser("~/.wheel/registry.tsv")
-# Where the wheel skill keeps its registry CLI. It lives in the wheel-it
-# clone Genie links to, never in this checkout.
-WHEEL_SKILL_CLI = os.path.join(os.path.dirname(wheel_upstream()), "scripts", "wheel_registry.py")
+
+
+def wheel_skill_cli():
+    """Where the linked wheel skill keeps its registry CLI."""
+    return os.path.join(os.path.dirname(wheel_upstream()), "scripts", "wheel_registry.py")
 
 
 def registry_cli():
@@ -193,10 +195,26 @@ def registry_cli():
     with the writer. The commands are split because the skill path may contain
     spaces; callers run the list, never a shell string.
     """
-    path = os.path.realpath(WHEEL_SKILL_CLI)
+    path = os.path.realpath(wheel_skill_cli())
     if not os.path.isfile(path):
         return None
     return [sys.executable, path]
+
+
+def wheel_available(dirs=None):
+    """True when some form of the wheel skill or command is installed here."""
+    try:
+        if os.path.isfile(wheel_upstream()) or registry_cli() is not None:
+            return True
+        for d in dirs if dirs is not None else skill_dirs():
+            if os.path.exists(os.path.join(d, "wheel")):
+                return True
+        claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+        if os.path.isfile(os.path.join(claude, "commands", "wheel.md")):
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def legacy_registries():

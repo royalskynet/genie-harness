@@ -46,7 +46,7 @@ import shlex
 import sys
 import time
 
-from overlap import registry_cli
+from overlap import registry_cli, wheel_available
 
 try:
     import advisor as _advisor
@@ -328,6 +328,9 @@ def hook(raw):
         data = json.loads(raw or "{}")
     except Exception as _error:
         _diagnostic('wheel_gate', 'hook', _error)
+        glog("not_gated")
+        return ""
+    if not wheel_available():
         glog("not_gated")
         return ""
     if not isinstance(data, dict):

@@ -458,80 +458,48 @@ SKILL_REF = {"codex": "$%s", "claude": "the genie-harness:%s skill"}
 # skill or /wheel command, never `genie-harness:wheel`, which no longer exists.
 WHEEL_REF = {"codex": "$wheel", "claude": "the wheel skill (/wheel)"}
 
-# "At most 3 options (simplest -> balanced -> freest)" read as a form with three
-# slots: models filled all three even when the evidence picked one, inventing a
-# "balanced" choice nobody would take. That is false balance shaped as a menu.
-# Shared by DO and DO_NO_WHEEL so the two cannot drift apart.
-OPTIONS = ("1 to 3 options, real contenders only (simplest -> balanced -> freest); "
-           "if one clearly wins, give just that one and say in one line why the others "
-           "lost. Never pad to 3")
-ASK_CONSTRAINT = (
-    "Never answer only that you cannot. Ask ONE question that first pins down the limiting "
-    "constraint. If the goal is clear across plausible readings, ask what must not be touched, "
-    "whether spending is allowed, or who will see the result, instead of asking for the goal again. "
-    "If the goal is still unclear, offer at most 3 concrete readings of what you can do here "
-    "(e.g. a free app or a script), phrased like 'Do you mean A or B? I can ...'. "
-    "Say in one plain sentence any part you physically cannot do (e.g. hold a camera)."
-)
-ASSUMPTIONS = ("After acting, end with a short ASSUMPTIONS list on the last line: "
-               "'I worked under these assumptions: …'.")
+ASSUMPTIONS = "After acting, end with a short ASSUMPTIONS list on the last line."
 
-# intent -> what to do this turn. `{wheel}` etc. become host skill references.
-# Wheel-first is the point: once the user's goal is known, find what already
-# does it before proposing how. A beginner cannot judge a hand-rolled plan.
+# intent -> what to do this turn. The detailed procedure lives in the named skill;
+# the hook pays for one dispatch line, not a copy of the skill body.
 DO = {
-    # "MUST ... first" is deliberate: a soft "run X" was skipped ~1 in 4 turns
-    # in headless Claude Code runs, because the model already "knew" an answer.
-    "build_request": "the user wants something that does a job. Your FIRST action this "
-                     "turn MUST be {wheel} (Quick), before writing any reply, even if you "
-                     "think you know the answer: apps, services, built-in features, "
-                     "packages or templates that already do it. Then the verdict in plain "
-                     "words and " + OPTIONS + ". Recommend one and wait for their go-ahead "
-                     "before building.",
-    "research_needed": "your FIRST action this turn MUST be {wheel}, before answering: "
-                       "official docs, community consensus, mature repos. Versions and "
-                       "prices from official pages, not memory.",
-    "execute_request": "use {genie-execute}: do every reversible step in one go, stop only "
-                       "before an irreversible one. A new dependency with 2+ candidates -> "
-                       "{wheel} first.",
-    "fix_request": "use {genie-fix}: something that used to work is broken. Reproduce it "
-                   "and read the exact error first. If the cause is not obvious, search the "
-                   "exact error text with {wheel}. Fix the cause, not the symptom, then rerun and paste the "
-                   "real output. Two failed fixes -> stop and run {wheel}; do not try a third "
-                   "variant.",
+    "build_request": "use {wheel} Quick first: find what already does this. Give 1-3 real "
+                     "options, never pad; recommend one and wait for go-ahead.",
+    "research_needed": "use {wheel} first: check official docs, community consensus and "
+                       "mature repos before answering.",
+    "execute_request": "use {genie-execute}: do every reversible step in one go; stop before "
+                       "an irreversible one.",
+    "fix_request": "use {genie-fix}: reproduce the exact error, fix the cause, then verify "
+                   "with real output.",
     "clear_request": "just do it, run it, then say in one line what changed.",
-    "teach_me": "use {genie-explain} ({genie-terms} for the one key term); end by checking "
+    "teach_me": "use {genie-explain}: teach the one key idea at their level, then check "
                 "they understood.",
-    "user_confused": "use {genie-explain}: find the one point they are stuck on and "
-                     "re-explain only that, in plain words, every term glossed; one "
-                     "analogy at their level, at most 3 sentences; end by asking which "
-                     "part is still unclear. Stay at that level for the rest of the "
-                     "conversation.",
+    "user_confused": "use {genie-explain}: find the one stuck point and re-explain only "
+                     "that in plain words.",
     "risky_action": "say in one plain sentence what this does and whether it can be undone, "
                     "then wait for a yes.",
     # A long message that only mentions push / delete / rm is usually a work
     # order or an approved plan. Waiting for a yes there re-asks what the user
     # already ordered: Codex sessions stopped on "是否開始？" with the plan approved.
-    "risky_ordered": "this message mentions an action that cannot be undone or is seen by "
-                     "others. If the message itself orders that exact action (a work order, "
-                     "a plan they approved), do it, then say what it did and whether it can "
-                     "be undone. Stop for a yes only on such an action the message does not "
-                     "already order.",
-    "ambiguous_request": ASK_CONSTRAINT + " Once the goal is clear, run {wheel} before proposing how.",
-    "continue": "they are answering your last message (a yes or a pick). Carry on with that "
-                "plan; do not ask again.",
+    "risky_ordered": "this mentions an irreversible or public action. If the message itself "
+                     "already orders that exact action, do it and report what it did; otherwise "
+                     "stop for confirmation.",
+    "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be "
+                         "touched, spend, or who will see the result); if the "
+                         "goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
+    "continue": "carry on with the plan they just accepted; do not ask again.",
     "update_genie": "they want Genie (精靈) itself updated to the latest version. Run this "
                     "yourself now, do not hand it to them: `{update}`. Paste the last lines "
                     "of its real output. Then say in one sentence that it takes effect after "
                     "restarting {host_name}, and that their settings in ~/.genie are kept.",
-    # No entry for UNSURE on purpose: hook() returns prefs only and never calls
+    # No entry for UNSURE on purpose: hook() returns nothing and never calls
     # dispatch() for it. See the module docstring.
     # model missing (e.g. still downloading): the label is a placeholder, so
     # hand the judgment back instead of dispatching "just do it".
     "degraded": "the intent router could not classify this message (model unavailable). "
-                "Judge it yourself: if they want something built or a tool chosen, your "
-                "FIRST action MUST be {wheel}; if it is irreversible, confirm first.",
+                "Judge it yourself: build/select -> use {wheel} first; irreversible -> confirm first.",
 }
+
 WHEEL_INTENTS = ("build_request", "research_needed")
 # Intents where doing something beats describing it, so a senior user should be
 # pointed at what is already installed rather than at a fresh design.
@@ -543,20 +511,13 @@ LOCAL_TOOL_LEVELS = ("advanced", "expert")
 # intermediate users get it as noise -- they cannot read `--help`, and a list of
 # tools to try is another thing to fail at.
 LOCAL_TOOLS = " Prefer what is already on this machine (skills, CLIs via `--help`, repo scripts)."
-# The user turned research off: same flow, no prior-art search.
+# The user turned research off or no wheel is installed: same dispatch, no prior-art search.
 DO_NO_WHEEL = {
-    "build_request": "the user wants something that does a job (research is off, so no "
-                     "prior-art search). Give " + OPTIONS + ". Recommend one and wait for "
-                     "their go-ahead before building.",
-    "research_needed": "answer from official docs (research is off, so no wider search); "
-                       "say how current your source is.",
-    "execute_request": "use {genie-execute}: do every reversible step in one go, stop only "
-                       "before an irreversible one.",
-    "fix_request": "use {genie-fix}: something that used to work is broken. Reproduce it "
-                   "and read the exact error first (research is off, so no wider search). Fix the cause, not "
-                   "the symptom, then rerun and paste the real output. Two failed fixes -> "
-                   "stop and report that instead of trying a third variant.",
-    "ambiguous_request": ASK_CONSTRAINT,
+    "build_request": "give 1-3 real options, never pad; recommend one and wait for go-ahead.",
+    "research_needed": "answer from official docs and say how current your source is.",
+    "execute_request": DO["execute_request"],
+    "fix_request": DO["fix_request"],
+    "ambiguous_request": DO["ambiguous_request"],
     "degraded": "the intent router could not classify this message (model unavailable). "
                 "Judge it yourself; if it is irreversible, confirm first.",
 }
@@ -585,6 +546,13 @@ def wheel_ref(res, host):
     if handed.get("research"):
         return "%s (the user's prior-art tool)" % handed["research"]
     if res.get("blocks", {}).get("research") == "off":
+        return ""
+    try:
+        sys.path.insert(0, HERE)
+        import overlap
+        if not overlap.wheel_available():
+            return ""
+    except Exception:
         return ""
     return WHEEL_REF.get(host, WHEEL_REF["codex"])
 
@@ -678,13 +646,6 @@ def dispatch(intent, res, host="codex"):
     wheel = wheel_ref(res, host)
     if not wheel:
         do = DO_NO_WHEEL.get(intent, do)
-    # A DO line that names a block the user switched off is an order the model
-    # has to disobey; it learns to skip DO lines. Name only what is on.
-    if intent == "teach_me":
-        if blocks.get("terms") == "off":
-            do = do.replace(" ({genie-terms} for the one key term)", "")
-        if blocks.get("examples") == "off":
-            do = do.replace("use {genie-explain}", "answer directly, no examples or analogies")
     names = ("genie-execute", "genie-explain", "genie-terms", "genie-fix")
     line = "DO: " + do.format(wheel=wheel, update=update_cmd(host),
                               host_name=HOST_NAME.get(host, host),

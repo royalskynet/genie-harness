@@ -21,11 +21,19 @@ GATE = os.path.join(HERE, "wheel_gate.py")
 sys.path.insert(0, HERE)
 import wheel_gate  # noqa: E402  (same dir, used for open_gate/gate_path)
 
+# Tests must not depend on whether this machine happens to have ~/dev/wheel.
+WHEEL_UP = tempfile.mkdtemp(prefix="genie-wheel-up-")
+_skill = os.path.join(WHEEL_UP, "skills", "wheel")
+os.makedirs(os.path.join(_skill, "scripts"))
+open(os.path.join(_skill, "SKILL.md"), "w").close()
+open(os.path.join(_skill, "scripts", "wheel_registry.py"), "w").close()
+
 
 def run(payload, state_dir, env_extra=None):
     """-> (parsed stdout or None, exit code)."""
     env = dict(os.environ, GENIE_STATE_DIR=state_dir,
-               GENIE_PREFS=os.path.join(state_dir, "no-prefs.json"))  # defaults: research on
+               GENIE_PREFS=os.path.join(state_dir, "no-prefs.json"),  # defaults: research on
+               GENIE_WHEEL_UPSTREAM=WHEEL_UP)
     env.pop("GENIE_WHEEL_GATE", None)
     env.pop("GENIE_WHEEL_FIRST", None)
     env.update(env_extra or {})
@@ -163,6 +171,7 @@ def main():
         lookup_home = os.path.join(td, "lookup-home")
         cli = os.path.join(lookup_home, "dev", "wheel", "skills", "wheel", "scripts", "wheel_registry.py")
         os.makedirs(os.path.dirname(cli))
+        open(os.path.join(os.path.dirname(os.path.dirname(cli)), "SKILL.md"), "w").close()
         lookup_env = {"HOME": lookup_home, "GENIE_WHEEL_UPSTREAM": ""}
         state = os.path.join(td, "s_clear")
         arm(state)
@@ -213,6 +222,14 @@ def main():
         r3, _ = run(call("Write", {"file_path": new_file}), state)
         check("escape valve: deny, deny, then pass",
               denied(r1) and denied(r2) and not denied(r3))
+
+        # ── wheel absent: the whole gate is silent, even when armed ──
+        state = os.path.join(td, "s_no_wheel")
+        arm(state)
+        absent_home = os.path.join(td, "no-wheel-home")
+        res, _ = run(call("Write", {"file_path": new_file}), state,
+                     {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere")})
+        check("wheel absent: armed gate exits silently", res is None)
 
         # ── kill switch ──
         state = os.path.join(td, "s_off")

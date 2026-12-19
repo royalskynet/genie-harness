@@ -36,6 +36,12 @@ os.environ.setdefault("GENIE_ROUTE_EXT", "0")
 # The wheel gate and the long-session mark write per-session flags; a test run
 # must not leave them in the developer's ~/.genie/state (found: wheel-test-session).
 os.environ.setdefault("GENIE_STATE_DIR", tempfile.mkdtemp(prefix="genie-state-test-"))
+# Steady-state routing is measured after onboarding, with no machine-specific
+# overlap tools leaking into the fixtures.
+with open(os.environ["GENIE_PREFS"], "w", encoding="utf-8") as fh:
+    json.dump({"level": "beginner"}, fh)
+import overlap  # noqa: E402
+overlap.scan = lambda *a, **k: {}
 import genie_router as r  # noqa: E402
 
 CASES = [
@@ -167,7 +173,7 @@ def test_dispatch(fails):
     on = {"blocks": {"research": "on"}}
     for intent in r.WHEEL_INTENTS:
         do = r.dispatch(intent, on, "codex")
-        if "MUST be $wheel" not in do:
+        if "use $wheel" not in do:
             fails.append("dispatch %s: no wheel-first: %r" % (intent, do))
     claude_do = r.dispatch("build_request", on, "claude")
     if "the wheel skill (/wheel)" not in claude_do or "genie-harness:wheel" in claude_do:
@@ -191,7 +197,7 @@ def test_dispatch(fails):
     if "my-tool" not in mine or "$wheel" in mine:
         fails.append("dispatch: hand-off to another prior-art tool ignored: %r" % mine)
     deg = r.dispatch("degraded", on, "codex")
-    if "MUST be $wheel" not in deg or "router could not classify" not in deg:
+    if "use $wheel first" not in deg or "router could not classify" not in deg:
         fails.append("dispatch: missing model must hand judgment back, wheel-first: %r" % deg)
     for intent in list(r.DO):
         for res in ({}, {"blocks": {"research": "off"}}):
@@ -237,7 +243,7 @@ def test_options_are_not_padded(fails):
     option and forbid padding, with research on or off."""
     for res in ({"blocks": {"research": "on"}}, {"blocks": {"research": "off"}}):
         do = r.dispatch("build_request", res, "codex")
-        for w in ("1 to 3 options", "if one clearly wins", "Never pad to 3"):
+        for w in ("1-3 real options", "never pad", "recommend one"):
             if w not in do:
                 fails.append("dispatch build_request %s: missing %r: %r"
                              % (res["blocks"]["research"], w, do))
@@ -402,8 +408,8 @@ def test_abstain_is_silent(fails):
             fails.append("abstain: still emitted an intent tag: %r" % ctx)
         if "DO:" in ctx:
             fails.append("abstain: still emitted a DO line: %r" % ctx)
-        if "[genie prefs]" not in ctx:
-            fails.append("abstain: dropped the prefs line too: %r" % ctx)
+        if ctx:
+            fails.append("abstain: steady-state turn was not silent: %r" % ctx)
     finally:
         r.INTENTS["threshold"] = saved
     # a regex hit still routes, so abstaining did not break the normal path
@@ -413,28 +419,32 @@ def test_abstain_is_silent(fails):
 
 
 def test_claude_static_once(fails):
-    """Claude: the static prefs block comes from SessionStart, not every turn.
-    UserPromptSubmit context stays in the transcript, so a per-turn copy piles up
-    one ~300-token block per message. It comes back on a turn that moved state."""
+    """Claude: non-default static prefs come from SessionStart, not every turn.
+    Default state is silent everywhere; turn context appears only when state moved."""
     import prefs
-    data = {"level": "advanced", "blocks": {"terms": "off"}}
+    data = {"level": "advanced", "blocks": {"terms": "on"}}
     plain = prefs.resolve("幫我改一下標題", data=data, persist=False)
     if prefs.render_context(plain, "claude", "turn"):
         fails.append("claude turn: static prefs sent on a plain turn")
     static = prefs.render_context(plain, "claude", "static")
-    for need in ("[genie prefs] level=advanced", "register:", "blocks:", "always on:"):
+    for need in ("[genie prefs] level=advanced", "register:", "blocks: terms=on*"):
         if need not in static:
             fails.append("claude static: missing %r" % need)
+    if "always on:" in static:
+        fails.append("claude static: unconditional rule text is still repurchased as prefs")
     moved = prefs.resolve("just code 寫個函式", data=data, persist=False)
-    if "blocks:" not in prefs.render_context(moved, "claude", "turn"):
+    turn = prefs.render_context(moved, "claude", "turn")
+    if "blocks:" not in turn:
         fails.append("claude turn: a turn override did not resend the dial")
-    if "always on:" in prefs.render_context(moved, "claude", "turn"):
-        fails.append("claude turn: a turn override resent the ALWAYS line no message can change")
-    if "always on:" not in prefs.render_context(moved, "claude", "turn", full=True):
-        fails.append("claude turn: the periodic refresh lost the ALWAYS line on an override turn")
-    if "always on:" not in prefs.render_context(plain, "codex"):
-        fails.append("codex: lost the per-turn static block (it has no SessionStart)")
-
+    if "always on:" in turn:
+        fails.append("claude turn: a turn override resent unconditional rule text")
+    if "level=advanced" not in prefs.render_context(moved, "claude", "turn", full=True):
+        fails.append("claude turn: the periodic refresh lost non-default level state")
+    codex = prefs.render_context(plain, "codex")
+    if "level=advanced" not in codex or "blocks: terms=on*" not in codex:
+        fails.append("codex: lost non-default static state (it has no SessionStart)")
+    if prefs.render_context(prefs.resolve("hello", data={}, persist=False), "codex"):
+        fails.append("codex: default state was not silent")
 
 def test_low_conf_gives_no_order(fails):
     """conf=low keeps the tag as a hint but drops the DO line: an order built on
@@ -448,8 +458,8 @@ def test_low_conf_gives_no_order(fails):
             fails.append("low conf: lost the intent tag: %r" % ctx)
         if "DO:" in ctx:
             fails.append("low conf: still emitted a DO line: %r" % ctx)
-        if "[genie prefs]" not in ctx:
-            fails.append("low conf: dropped the prefs line: %r" % ctx)
+        if "[genie prefs]" in ctx:
+            fails.append("low conf: default prefs were not silent: %r" % ctx)
         r.confidence = lambda intent, score, why: "high"
         ctx = r.hook(json.dumps({"prompt": "這段期間的數據來看判斷不好嗎"}), "claude")
         if "DO:" not in ctx:
@@ -553,16 +563,15 @@ def test_embedding_fix_is_a_guess(fails):
         fails.append("keyword fix_request lost conf=high: %s %s" % (intent, why))
 
 
-def test_do_follows_blocks(fails):
-    """A DO that names a block the user turned off is an order the model must
-    disobey; once it learns that, it skips DO lines. teach_me names only what is on."""
+def test_do_names_one_skill(fails):
+    """A dispatch names the primary skill only; ancillary detail is loaded by that skill,
+    not pasted into every teach_me turn."""
     on = r.dispatch("teach_me", {"blocks": {}}, "claude")
-    if "genie-terms" not in on or "genie-explain" not in on:
-        fails.append("teach_me default lost its skills: %r" % on)
+    if "genie-explain" not in on or "genie-terms" in on:
+        fails.append("teach_me does not name exactly its primary skill: %r" % on)
     off = r.dispatch("teach_me", {"blocks": {"terms": "off", "examples": "off"}}, "claude")
-    if "genie-terms" in off or "genie-explain" in off or "checking they understood" not in off:
-        fails.append("teach_me ignored blocks off: %r" % off)
-
+    if "genie-explain" not in off:
+        fails.append("teach_me blocks off lost the teaching skill: %r" % off)
 
 def test_bad_envelope_is_not_a_prompt(fails):
     """stdin on the hook path is always the host's JSON. An unparseable payload
@@ -658,25 +667,31 @@ def test_secret_detection(fails):
 
 
 def test_prefs_refresh(fails):
-    """Claude: static prefs ride along every Nth prompt so the rules (language
-    first) do not fade in a long session; off at 0; other prompts stay lean."""
+    """Claude: non-default static prefs ride along every Nth prompt so user-chosen
+    level/language state does not fade in a long session; off at 0; other prompts stay lean."""
     import json as _json
     old = {k: os.environ.get(k) for k in ("GENIE_STATE_DIR", "GENIE_PREFS_REFRESH")}
+    prefs_path = os.environ["GENIE_PREFS"]
     try:
+        with open(prefs_path, encoding="utf-8") as fh:
+            saved_prefs = fh.read()
+        with open(prefs_path, "w", encoding="utf-8") as fh:
+            _json.dump({"level": "advanced"}, fh)
         for n, want in (("3", [False, False, True, False, False, True]), ("0", [False] * 4)):
             os.environ["GENIE_STATE_DIR"] = tempfile.mkdtemp(prefix="genie-refresh-")
             os.environ["GENIE_PREFS_REFRESH"] = n
-            got = ["not preference-tunable" in r.hook(_json.dumps(
+            got = ["level=advanced" in r.hook(_json.dumps(
                 {"prompt": "繼續做下一步吧謝謝你", "session_id": "rf"}), "claude") for _ in want]
             if got != want:
                 fails.append("prefs refresh N=%s: got %r want %r" % (n, got, want))
     finally:
+        with open(prefs_path, "w", encoding="utf-8") as fh:
+            fh.write(saved_prefs)
         for k, v in old.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-
 
 def test_long_session_reminder(fails):
     """Long session reminder: triggers after threshold minutes, throttles, respects
@@ -874,7 +889,7 @@ def main():
     test_hook_stdin_is_utf8(fails)
     test_wheel_asks_are_sure(fails)
     test_embedding_fix_is_a_guess(fails)
-    test_do_follows_blocks(fails)
+    test_do_names_one_skill(fails)
     test_secret_detection(fails)
     test_long_session_reminder(fails)
     test_prefs_refresh(fails)

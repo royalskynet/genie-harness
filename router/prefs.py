@@ -394,7 +394,6 @@ def parse_prompt(prompt, data=None):
 
     if BUILD.search(prompt) and "off" not in (pinned.get("research"), durable.get("research")):
         turn["research"] = "on"
-        notes.append("research -> on (about to build: run wheel first)")
 
     for rx, state in ((TURN_OFF, "off"), (TURN_ON, "on")):
         for m in rx.finditer(prompt):
@@ -512,53 +511,87 @@ ONBOARDING = (
     "on plain words run `%s set level <l>`. Then answer their message." % CLI)
 
 
+
+def _visible_turn_overrides(res):
+    """Turn overrides the model must hear about. Inferred `terms/research on` values
+    are router state already expressed by the DO line, so they stay silent."""
+    return {k: v for k, v in res.get("turn_overrides", {}).items()
+            if not (v == "on" and k in ("terms", "research"))}
+
+def _block_diffs(res):
+    """Blocks whose effective state differs from the level default, plus turn overrides."""
+    level_defaults = LEVEL_DEFAULTS.get(res.get("level"), LEVEL_DEFAULTS["beginner"])
+    handed = res.get("handed_off", {})
+    out = {}
+    for name in BLOCKS:
+        if handed.get("research") and name == "research":
+            continue
+        if handed.get("style") and name in STYLE_BLOCKS:
+            continue
+        state = res["blocks"].get(name, "auto")
+        if name in _visible_turn_overrides(res) or state != level_defaults.get(name, "auto"):
+            out[name] = state
+    return out
+
+
+def _compact_blocks(res, names):
+    parts = []
+    for name in BLOCKS:
+        if name not in names:
+            continue
+        mark = "~" if name in _visible_turn_overrides(res) else ("*" if name in res.get("pinned", {}) else "")
+        parts.append("%s=%s%s" % (name, res["blocks"].get(name, "auto"), mark))
+    return " ".join(parts)
+
+
+def _conditional_lines(res):
+    """Only preference state that differs from the default install."""
+    handed = res.get("handed_off", {})
+    head = []
+    if res.get("level") != "beginner":
+        head.append("level=%s" % res["level"])
+    diffs = _block_diffs(res)
+    if diffs:
+        head.append("blocks: " + _compact_blocks(res, diffs))
+    lines = []
+    if head or res.get("lang"):
+        lines.append("[genie prefs] " + " ".join(head) if head else "[genie prefs]")
+    if res.get("lang"):
+        lines.append("language: always answer in %s, whatever they write in, notes between tool calls too" % res["lang"])
+    if res.get("level") != "beginner" and not handed.get("style"):
+        lines.append("register: " + REGISTER.get(res["level"], REGISTER["beginner"]))
+    hints = [h for b, h in BLOCK_HINT.items()
+             if b in diffs and diffs[b] != "off"]
+    if hints:
+        lines.append("when to add: " + "; ".join(hints))
+    return lines
+
+
 def render_context(res, host="codex", part="all", full=False):
-    """The prefs block. part="all": everything, every turn (Codex: no SessionStart).
-    part="static": level/register/blocks/ALWAYS, sent once by Claude's SessionStart
-    (re-runs after /compact and /clear). part="turn": only what this message
-    changed or raised; when the state moved the block rides along without the
-    ALWAYS line (part="dial"), which no message can change; full=True puts it back
-    for the periodic refresh.
-    UserPromptSubmit context stays in the transcript, so a static block sent every
-    turn piles up one copy per message."""
-    if part == "turn":
-        news = []
+    """Conditional prefs context.
+
+    Defaults are silent: they are the baseline behavior, and the standing core rules
+    are already in AGENTS.md. Static context carries only pinned/non-default state;
+    turn context carries one-time notices, changes, and turn overrides. Codex has no
+    SessionStart hook, so part="all" is the static plus turn view."""
+    news = []
+    if part in ("all", "turn"):
         if res.get("first_run"):
             news.append(ONBOARDING)
         news += _notices(res)
-        if res["changes"] or res["turn_overrides"]:
-            return render_context(res, host, "static" if full else "dial") + ("\n" + "\n".join(news) if news else "") \
-                + "\nchanged this message: " + ("; ".join(res["changes"]) or "turn-only override")
-        return "\n".join(news)
-    handed = res.get("handed_off", {})
-    lines = ["[genie prefs] level=%s" % res["level"]]
-    # Not droppable when terms and examples are off: at the upper levels the register
-    # is the instruction NOT to reach for an analogy, and it sets how every sentence
-    # is pitched, not just the two blocks that spell a term out.
-    if not handed.get("style"):
-        lines.append("register: " + REGISTER.get(res["level"], REGISTER["beginner"]))
-    if part == "all":
-        if res.get("first_run"):
-            lines.append(ONBOARDING)
-        if res["changes"]:
-            lines.append("changed this message: " + "; ".join(res["changes"]))
-        lines += _notices(res)
-    lines.append(_dial(res, handed))
-    hints = [h for b, h in BLOCK_HINT.items()
-             if res["blocks"][b] != "off" and not handed.get(b if b == "research" else "")]
-    if hints:
-        lines.append("when to add: " + "; ".join(hints))
-    if part == "dial":
-        return "\n".join(lines)
-    always = list(ALWAYS)
-    if res.get("lang"):
-        always[0] = ("always answer in %s, whatever they write in, notes between tool calls too"
-                     % res["lang"])
-    lines.append("not preference-tunable, always on: " + "; ".join(always))
-    # No line about the command gate or the host's permission prompts: both are
-    # enforced outside the model, so telling it every turn changed nothing it did.
-    return "\n".join(lines)
 
+    changed = bool(res.get("changes") or _visible_turn_overrides(res))
+    lines = []
+    if part in ("all", "static") or full or (part == "turn" and changed):
+        lines = _conditional_lines(res)
+    if part == "turn" and changed:
+        if not lines:
+            lines.append("[genie prefs]")
+        lines.append("changed this message: " + ("; ".join(res["changes"]) or "turn-only override"))
+    if part == "dial":
+        diffs = _block_diffs(res)
+        lines = ["[genie prefs] blocks: " + _compact_blocks(res, diffs)] if diffs else []
+    return "\n".join(news + lines)
 
 def _notices(res):
     """One-time lines: optional companions, overlaps, duplicates."""
@@ -652,7 +685,9 @@ def main(argv):
         print(p)
         return 0
     if args[0] == "context":  # Claude SessionStart: the static block, once per session
-        print(render_context(resolve(None, persist=False), "claude", "static"))
+        ctx = render_context(resolve(None, persist=False), "claude", "static")
+        if ctx:
+            print(ctx)
         return 0
     if args[0] == "reset":
         save(_blank({}), p)

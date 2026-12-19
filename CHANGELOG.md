@@ -4,9 +4,9 @@
 
 ## Unreleased
 
-- 注入改為按需：AGENTS.md 開場從 3422 降到 1663 字元；router 只在可行动的意圖給一行 `DO:`，eval_set 每輪平均注入從 1816 降到約 135 字元；wheel 沒安裝時 router 與 wheel_gate 完全靜默。 · Conditional injection: AGENTS.md session-start text drops from 3422 to 1663 characters; the router emits one `DO:` line only for actionable intents, cutting eval-set per-turn injection from 1816 to about 135 characters on average; with wheel absent, both the router and wheel gate stay silent.
+- 注入改為按需：AGENTS.md 開場從 3422 降到 1663 字元；router 只在可行動的意圖給一行 `DO:`，eval_set 每輪平均注入從 1816 降到 154 字元；預設 prefs 平常靜默，說看不懂或人話時才注入等級口吻；wheel 沒安裝時 router 與 wheel_gate 完全靜默。 · Conditional injection: AGENTS.md session-start text drops from 3422 to 1663 characters; the router emits one `DO:` line only for actionable intents, cutting eval-set per-turn injection from 1816 to 154 characters on average; default prefs are normally silent, while confusion/plain-language prompts load the level register; with wheel absent, both the router and wheel gate stay silent.
 - 四個 Claude Code Stop hook 合成 `stop_gate.py` 單一程序派發，規則與判定不變。 · The four Claude Code Stop hooks now share one `stop_gate.py` process, with unchanged rules and decisions.
-- 災難指令、路由 dispatch、prefs 的靜態表改成 JSON 資料；刪除沒有入口的 transcript_usage、gate_stats 與 claim_check CLI。 · Static guard, router-dispatch, and prefs tables moved to JSON; unreachable transcript_usage, gate_stats, and the claim_check CLI were removed.
+- 災難指令、路由 dispatch、prefs 的靜態表改成 JSON 資料；刪除沒有入口的 transcript_usage、gate_stats 與 claim_check CLI；vendored ether-code 只留 SKILL.md、references 與授權。 · Static guard, router-dispatch, and prefs tables moved to JSON; unreachable transcript_usage, gate_stats, and the claim_check CLI were removed; vendored ether-code keeps only SKILL.md, references, and its license.
 
 ## 0.6.0 — 2026-12-09
 

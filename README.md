@@ -194,7 +194,7 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 - **`~/.codex/config.toml`**：新增或更新 hook 的 `trusted_hash`。復原：`mv ~/.codex/config.toml.bak-genie ~/.codex/config.toml`。
 - **`~/.codex/AGENTS.md`**：只管 `<!-- genie-harness -->` 標記內的區塊，每次安裝或更新都換成最新版；標記外你自己寫的內容不動。復原：`mv ~/.codex/AGENTS.md.bak-genie ~/.codex/AGENTS.md`。
 
-安裝完跑三個 smoke test 才宣告完成：閘門要擋下 `rm -rf /`、router 要吐出 intent、問「什麼是 X」時要強制打開 `terms`。
+安裝完跑三個 smoke test 才宣告完成：閘門要擋下 `rm -rf /`、router 要吐出 intent、問「什麼是 X」時要點名 `genie-explain`。
 
 移除技能連結並還原備份：
 
@@ -484,7 +484,7 @@ Re-runs keep the first `*.bak-genie` backup; an existing backup is never overwri
 - **`~/.codex/config.toml`**: adds or refreshes the hooks' `trusted_hash`. Restore: `mv ~/.codex/config.toml.bak-genie ~/.codex/config.toml`.
 - **`~/.codex/AGENTS.md`**: owns only the block inside the `<!-- genie-harness -->` marker and replaces it with the latest on every install or update; your text outside the marker is left alone. Restore: `mv ~/.codex/AGENTS.md.bak-genie ~/.codex/AGENTS.md`.
 
-Three smoke tests run before install declares done: the guard must deny `rm -rf /`, the router must emit an intent, and asking "what is X" must force `terms` on.
+Three smoke tests run before install declares done: the guard must deny `rm -rf /`, the router must emit an intent, and asking "what is X" must name `genie-explain`.
 
 Remove the skill links and restore backups:
 

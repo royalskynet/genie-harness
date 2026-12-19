@@ -160,9 +160,7 @@ codex_genie_update() {
 }
 codex_genie_complete() {
   local codex="${CODEX_HOME:-$HOME/.codex}"
-  if [ -f "$codex/.genie-install-revision" ]; then
-    [ "$(cat "$codex/.genie-install-revision")" = "$(git -C "$CODEX_DIR" rev-parse HEAD)" ] || return 1
-  fi
+  if [ -f "$codex/.genie-install-revision" ]; then [ "$(cat "$codex/.genie-install-revision")" = "$(git -C "$CODEX_DIR" rev-parse HEAD)" ] || return 1; fi
   json_has "$codex/hooks.json" "all(
     any(script in h.get('command', '')
         for entry in d.get('hooks', {}).get(event, []) for h in entry.get('hooks', []))
@@ -184,9 +182,7 @@ own_wheel() { [ -e "$HOME/.claude/skills/wheel" ] || [ -e "$HOME/.claude/command
 wheel_install() {
   mkdir -p "$(dirname "$WHEEL_DIR")"
   git clone -q https://github.com/royalskynet/wheel-it "$WHEEL_DIR"
-  if has_claude && ! own_wheel; then
-    mkdir -p "$HOME/.claude/skills" && ln -s "$WHEEL_DIR/skills/wheel" "$HOME/.claude/skills/wheel"
-  fi
+  if has_claude && ! own_wheel; then mkdir -p "$HOME/.claude/skills" && ln -s "$WHEEL_DIR/skills/wheel" "$HOME/.claude/skills/wheel"; fi
   say "wheel installed ($WHEEL_DIR)"
 }
 wheel_update() {

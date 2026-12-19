@@ -470,7 +470,9 @@ def _conditional_lines(res):
         lines.append("[genie prefs] " + " ".join(head) if head else "[genie prefs]")
     if res.get("lang"):
         lines.append("language: always answer in %s, whatever they write in, notes between tool calls too" % res["lang"])
-    if res.get("level") != "beginner" and not handed.get("style"):
+    if (res.get("level") != "beginner" or res.get("explain_level")) and not handed.get("style"):
+        if not lines:
+            lines.append("[genie prefs]")
         lines.append("register: " + REGISTER.get(res["level"], REGISTER["beginner"]))
     hints = [h for b, h in BLOCK_HINT.items()
              if b in diffs and diffs[b] != "off"]
@@ -494,7 +496,7 @@ def render_context(res, host="codex", part="all", full=False):
 
     changed = bool(res.get("changes") or _visible_turn_overrides(res))
     lines = []
-    if part in ("all", "static") or full or (part == "turn" and changed):
+    if part in ("all", "static") or full or (part == "turn" and (changed or res.get("explain_level"))):
         lines = _conditional_lines(res)
     if part == "turn" and changed:
         if not lines:

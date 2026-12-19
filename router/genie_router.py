@@ -786,6 +786,9 @@ def hook(raw, host="codex"):
         sys.path.insert(0, HERE)
         import prefs
         res = prefs.resolve(text)
+        confusion_words = INTENTS["intents"]["user_confused"].get("keywords", [])
+        if intent == "user_confused" or any(re.search(kw, text.lower()) for kw in confusion_words):
+            res["explain_level"] = True
         do_line = dispatch(do_intent, res, host) if order else ""
         if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
             ref = wheel_ref(res, host)

@@ -446,6 +446,18 @@ def test_claude_static_once(fails):
     if prefs.render_context(prefs.resolve("hello", data={}, persist=False), "codex"):
         fails.append("codex: default state was not silent")
 
+def test_confusion_loads_beginner_register(fails):
+    """A default beginner normally pays nothing for prefs, but saying 'I do not
+    understand' is exactly when the level register earns its place."""
+    import prefs
+    ctx = r.hook(json.dumps({"prompt": "你剛剛說的我聽不懂", "session_id": "confusion-register"}), "claude")
+    if "register: " + prefs.REGISTER["beginner"] not in ctx:
+        fails.append("confusion: beginner register missing: %r" % ctx)
+    plain = r.hook(json.dumps({"prompt": "把標題改成紅色", "session_id": "plain-register"}), "claude")
+    if "register:" in plain:
+        fails.append("plain turn: default beginner register was not silent: %r" % plain)
+
+
 def test_low_conf_gives_no_order(fails):
     """conf=low keeps the tag as a hint but drops the DO line: an order built on
     a guess makes the host model run skills the user never asked for."""

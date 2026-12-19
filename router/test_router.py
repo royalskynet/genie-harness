@@ -28,14 +28,14 @@ sys.path.insert(0, HERE)
 # go through the real write path, so without this a test run edits the developer's
 # own ~/.genie/prefs.json -- and since an overlap is only announced once, running
 # the tests would silently eat the OVERLAP/COEXIST line they had not seen yet.
-os.environ.setdefault("GENIE_PREFS", os.path.join(tempfile.mkdtemp(prefix="genie-test-"),
-                                                  "prefs.json"))
+os.environ["GENIE_PREFS"] = os.path.join(tempfile.mkdtemp(prefix="genie-test-"),
+                                            "prefs.json")
 # Same leak for the developer's ~/.genie/route_ext.json: its escalate_cmd is a live
 # (paid) judge, and every grey-band fixture below would call it once per run.
-os.environ.setdefault("GENIE_ROUTE_EXT", "0")
+os.environ["GENIE_ROUTE_EXT"] = "0"
 # The wheel gate and the long-session mark write per-session flags; a test run
 # must not leave them in the developer's ~/.genie/state (found: wheel-test-session).
-os.environ.setdefault("GENIE_STATE_DIR", tempfile.mkdtemp(prefix="genie-state-test-"))
+os.environ["GENIE_STATE_DIR"] = tempfile.mkdtemp(prefix="genie-state-test-")
 # Steady-state routing is measured after onboarding, with no machine-specific
 # overlap tools leaking into the fixtures.
 with open(os.environ["GENIE_PREFS"], "w", encoding="utf-8") as fh:
@@ -871,6 +871,25 @@ def test_hook_stdin_is_utf8(fails):
         fails.append("hook stdin not read as UTF-8: %r" % p.stdout[:80])
 
 
+def test_selfcheck_never_writes_env_prefs(fails):
+    """Installers run this file with the user's environment. Even when
+    GENIE_PREFS points at the real prefs file, the self-check must isolate itself."""
+    import subprocess
+    with tempfile.TemporaryDirectory() as td:
+        target = os.path.join(td, "prefs.json")
+        before = b'{"level":"expert","blocks":{"terms":"off"}}\n'
+        with open(target, "wb") as fh:
+            fh.write(before)
+        env = dict(os.environ, GENIE_PREFS=target)
+        p = subprocess.run([sys.executable, "-c", "import test_router"],
+                           cwd=HERE, env=env, capture_output=True, timeout=20)
+        if p.returncode != 0:
+            fails.append("self-check import failed: %r" % p.stderr[-200:])
+        with open(target, "rb") as fh:
+            if fh.read() != before:
+                fails.append("self-check overwrote GENIE_PREFS pointed at a real file")
+
+
 def test_boundary_cases(fails):
     """Pytest entry for the boundary table; main() calls run_cases directly."""
     run_cases(CASES, fails, "boundary")
@@ -899,6 +918,7 @@ def main():
     test_machine_turns_are_not_classified(fails)
     test_bad_envelope_is_not_a_prompt(fails)
     test_hook_stdin_is_utf8(fails)
+    test_selfcheck_never_writes_env_prefs(fails)
     test_wheel_asks_are_sure(fails)
     test_embedding_fix_is_a_guess(fails)
     test_do_names_one_skill(fails)

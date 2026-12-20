@@ -8,7 +8,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overlap  # noqa: E402
 LEVELS = ("beginner", "intermediate", "advanced", "expert")
 STATES = ("on", "auto", "off")
-ADVISORS = ("on", "codex", "claude", "off")
 PREFS_DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "prefs_data.json"), encoding="utf-8"))
 LEVEL_DEFAULTS = PREFS_DATA["level_defaults"]
 REGISTER = PREFS_DATA["register"]
@@ -28,7 +27,6 @@ JUST_CODE_BLOCKS = ("terms", "examples", "steps")
 LEVEL_MARKER = RX("level_marker")
 OWNER_NAME = re.compile(r"[\w.@-]{1,60}")
 OWNER_MARKER = RX("owner_marker")
-ADVISOR_MARKER = RX("advisor_marker")
 CN_TO_BLOCK = PREFS_DATA["cn_to_block"]
 EN_TO_BLOCK = PREFS_DATA["en_to_block"]
 def default_path():
@@ -54,9 +52,6 @@ def _blank(data):
     lang = data.get("lang")
     if isinstance(lang, str) and lang.strip():
         out["lang"] = lang.strip()[:40]
-    adv = data.get("advisor")
-    if isinstance(adv, str) and adv.lower() in ADVISORS:
-        out["advisor"] = adv.lower()
     return out
 def load(path=None):
     p = path or default_path()
@@ -142,8 +137,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     text = prompt if isinstance(prompt, str) else ""
     lvl = LEVEL_MARKER.search(text)
     if lvl and lvl.group(1).lower() != data["level"]: notes.append("level -> %s (marker)" % lvl.group(1).lower())
-    adv = ADVISOR_MARKER.search(text)
-    if adv and adv.group(1).lower() != data.get("advisor", "off"): notes.append("advisor -> %s (marker)" % adv.group(1).lower())
     owners = {m.group(1).lower(): m.group(2).lower() for m in OWNER_MARKER.finditer(text)}
     for cap, who in owners.items(): notes.append("owner of %s -> %s (marker)" % (cap, who))
     seen = set(data.get("seen", []))
@@ -151,14 +144,12 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     ask = {c: n for c, n in fresh.items() if c not in overlap.NOTIFY and c not in owners and c not in (data.get("owners") or {})}
     tell = {c: n for c, n in fresh.items() if c in overlap.NOTIFY}
     new_dups = [(k, m) for k, m in dups if k not in seen]
-    if (durable or lvl or owners or adv or ask or tell or new_dups or first_run) and persist:
+    if (durable or lvl or owners or ask or tell or new_dups or first_run) and persist:
         merged = _blank(data)
         merged["blocks"].update(durable)
         if lvl:
             merged["level"] = lvl.group(1).lower()
         if owners: merged.setdefault("owners", {}).update(owners)
-        if adv:
-            merged["advisor"] = adv.group(1).lower()
         merged["seen"] = sorted(seen | {"%s:%s" % (c, x) for c, n in found.items() for x in n} | {k for k, _ in new_dups})
         try:
             save(merged, path)
@@ -167,7 +158,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
     if lvl:  # applies this turn even if the write failed
         data = dict(data, level=lvl.group(1).lower())
     if owners: data = dict(data, owners=dict(data.get("owners", {}), **owners))
-    if adv: data = dict(data, advisor=adv.group(1).lower())
     states = {b: block_state(b, data) for b in BLOCKS}
     handed = {c: owner_of(c, data, found) for c in overlap.CAPS}
     if handed["research"]:
@@ -189,7 +179,6 @@ def resolve(prompt=None, data=None, persist=True, path=None, found=None, dups=No
         "duplicates": [m for _, m in new_dups],
         "handed_off": {c: o for c, o in handed.items() if o},
         "lang": data.get("lang"),
-        "advisor": data.get("advisor", "off"),
         "missing": overlap.missing_companions(found) if first_run else [],
     }
 STYLE_BLOCKS = ("terms", "examples", "humanize")
@@ -268,7 +257,6 @@ def main(argv):
             print("  %-9s %-4s (%s)" % (b, block_state(b, data), src))
         for cap, who in sorted(data.get("owners", {}).items()): print("owner: %-8s %s" % (cap, who))
         if data.get("lang"): print("lang: %s" % data["lang"])
-        print("advisor: %s%s" % (data.get("advisor", "off"), "" if "advisor" in data else " (default)"))
         print("file: %s" % p)
         return 0
     if args[0] == "path":
@@ -281,12 +269,6 @@ def main(argv):
     if args[0] == "reset":
         save(_blank({}), p)
         print("reset to defaults (level=beginner)")
-        return 0
-    if args[0] == "advisor" and len(args) >= 2 and args[1] == "usage":
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import advisor as _adv
-        count, seconds, nbytes = _adv.usage()
-        print("today: %d consultation%s, %.0fs wall, %d prompt bytes (log: %s)" % (count, "" if count == 1 else "s", seconds, nbytes, _adv.log_path() or "disabled"))
         return 0
     if args[0] == "set" and len(args) >= 2:
         data = load(p)
@@ -305,11 +287,6 @@ def main(argv):
             if val in ("", "off"): data.pop("lang", None)
             else:
                 data["lang"] = " ".join(args[2:])[:40]
-        elif key == "advisor":
-            if val not in ADVISORS:
-                print("advisor must be one of: %s" % ", ".join(ADVISORS))
-                return 2
-            data["advisor"] = val
         elif key in BLOCKS:
             if val not in STATES:
                 print("%s must be one of: %s" % (key, ", ".join(STATES)))
@@ -323,13 +300,6 @@ def main(argv):
         return 0
     if args[0] == "clear" and len(args) >= 2:
         data = load(p)
-        if args[1] == "advisor":
-            if "advisor" in data:
-                del data["advisor"]
-                save(data, p)
-                print("cleared advisor (back to off)")
-            else: print("advisor was not pinned")
-            return 0
         if args[1] in data["blocks"]:
             del data["blocks"][args[1]]
             save(data, p)

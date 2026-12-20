@@ -8,12 +8,6 @@ import tempfile
 import time
 import gate_common
 DATA = gate_common.load_data("gate_data.json")
-try:
-    import advisor as _advisor
-except Exception: _advisor = None
-def _advisor_mention():
-    try: return _advisor.mention() if _advisor else ""
-    except Exception: return ""
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 EXCLUDED_COMMANDS = frozenset(("grep", "rg", "test", "[", "diff", "cmp"))
 FINGERPRINT_SKIP_PREFIXES = ("sudo",)
@@ -120,9 +114,6 @@ def track(data):
             trip = _wheel_trip(state_dir, session_id, fp)
             if trip:
                 text += "\n" + trip
-            note = _advisor_mention()
-            if note:
-                text += "\n" + note
             out = gate_common.context_obj("PostToolUseFailure", text)
             json.dump(out, sys.stdout, ensure_ascii=False)
             return "warning"

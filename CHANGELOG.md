@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## Unreleased
+
+- Removed: Genie-advisor (`!advisor`, `prefs.py advisor`) — Claude Code's advisor tool is deprecated.
+
 ## 0.7.2 — 2026-12-20
 
 - 測試、安裝自檢與 session 啟動自檢不再寫入使用者真正的 `~/.genie`（diagnostics、route.log、gates.jsonl、prefs.json）；先前 diagnostics 的例外次數與 route.log 裡的假金鑰大多來自測試。 · Tests, installer self-checks, and the session-start self-check no longer write to the user's real `~/.genie` (diagnostics, route.log, gates.jsonl, prefs.json); most earlier diagnostics counts and the fake keys in route.log came from the test suite.

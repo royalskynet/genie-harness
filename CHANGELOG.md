@@ -2,9 +2,9 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
-## Unreleased
+## 0.7.3 — 2026-12-20
 
-- Removed: Genie-advisor (`!advisor`, `prefs.py advisor`) — Claude Code's advisor tool is deprecated.
+- 移除 Genie-advisor（`!advisor`、`prefs.py advisor`）：Claude Code 的 advisor 工具已宣布廢棄。 · Removed Genie-advisor (`!advisor`, `prefs.py advisor`) — Claude Code's advisor tool is deprecated.
 
 ## 0.7.2 — 2026-12-20
 

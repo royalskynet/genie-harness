@@ -42,22 +42,6 @@ def _prefs_refresh_due(data):
     except OSError:
         return False  # no counter, no refresh: never resend every turn
     return count % n == 0
-def _advisor_intro_once(data, res, host):
-    try:
-        sys.path.insert(0, HERE)
-        import advisor
-        kind = advisor.configured({"advisor": res.get("advisor", "off")}, host)
-        if kind == "off": return ""
-        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or "")) or "unknown"
-        state = os.environ.get("GENIE_STATE_DIR", os.path.expanduser("~/.genie/state"))
-        flag = os.path.join(state, "advisor-introduced-%s" % sid)
-        turned_this_message = any("advisor ->" in n for n in res.get("changes", []))
-        if not turned_this_message and os.path.exists(flag): return ""
-        os.makedirs(state, exist_ok=True)
-        with open(flag, "w") as fh:
-            fh.write(kind)
-        return advisor.intro(host)
-    except Exception: return ""
 def _check_long_session(data):
     try: threshold = int(os.environ.get("GENIE_LONG_SESSION_MIN", str(LONG_SESSION_DEFAULT_MIN)))
     except Exception as _error:
@@ -432,8 +416,6 @@ def hook(raw, host="codex"):
         if assumptions: do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
         if do_line: lines.append(do_line)
         arm_wheel_gate(data, intent, order, ext_log, res, host)
-        adv_line = _advisor_intro_once(data, res, host)
-        if adv_line: lines.append(adv_line)
         due = host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)
         if due and not ctx.startswith("[genie prefs]"): ctx = "\n".join(c for c in (prefs.render_context(res, host, "static"), ctx) if c)

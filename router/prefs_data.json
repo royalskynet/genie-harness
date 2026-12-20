@@ -1,5 +1,4 @@
 {
-  "advisor_marker": "!\\s*advisor\\s*(?:=\\s*)?(on|codex|claude|off)\\b",
   "block_hint": {
     "examples": "examples: one concrete example only when the abstract version does not land ($genie-explain)",
     "steps": "steps: show the path first for multi-step work ($genie-execute)",
@@ -88,5 +87,5 @@
   },
   "turn_off": "(?:不要|不用|不需要|停止|不|別|勿|stop|don't|do not|no|skip|without)(?:給|出|附|加|講|說|寫|show|give)?[^，。；！？\\n]{0,12}?(小百科|百科|術語|解釋|說明|步驟|拆解|類比|比喻|搜尋|研究|社群|確認|glossary|explanation|example|step)|\\b(?:no|skip|without)\\s+(?:the\\s+)?(?:glossary|terms?|explanations?|steps?|examples?)\\b",
   "turn_on": "(什麼是|什麼叫做|教我|講清楚|解釋一下|說明一下|\\bwhat is\\b|\\bexplain\\b|\\bteach me\\b)",
-  "usage": "genie prefs\n  (no args)                 show current settings\n  set level <l>             beginner | intermediate | advanced | expert\n  set owner <job> <who>     guard | research | style -> genie or the other tool\n  set lang <language>       always reply in it (e.g. \"Traditional Chinese\"); \"off\" to follow theirs\n  set advisor <kind>        on | codex | claude | off — Genie-advisor second opinion (default off)\n  advisor usage             today's advisor consultations and their size\n  set <block> <state>       %s\n  clear <block>             back to following your level\n  reset                     forget everything\n  path                      where this file lives\n"
+  "usage": "genie prefs\n  (no args)                 show current settings\n  set level <l>             beginner | intermediate | advanced | expert\n  set owner <job> <who>     guard | research | style -> genie or the other tool\n  set lang <language>       always reply in it (e.g. \"Traditional Chinese\"); \"off\" to follow theirs\n  set <block> <state>       %s\n  clear <block>             back to following your level\n  reset                     forget everything\n  path                      where this file lives\n"
 }

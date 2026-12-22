@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import datetime
+import glob
 import json
 import gate_common
 try:
@@ -8,11 +10,9 @@ except Exception:
         pass
 import os
 import re
-import shlex
-import subprocess
 import sys
 import time
-from overlap import registry_cli, wheel_available
+from overlap import wheel_available, wheel_upstream
 DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate_data.json"), encoding="utf-8"))
 DEFAULT_STATE_DIR = os.path.expanduser("~/.genie/state")
 STALE_SECONDS = 6 * 3600
@@ -78,7 +78,6 @@ def clear_gate(session_id):
 def lookup_instruction():
     return ("Run the wheel skill (/wheel Quick) first. "
             "Checking old cards only counts if the result has a line starting [有效].")
-WHEEL_FIND_TIMEOUT = 3
 def _executed_script(tokens):
     """(script_arg, rest) for a simple command that executes a script; echo/args-提到不算。"""
     toks = list(tokens)
@@ -98,20 +97,92 @@ def _executed_script(tokens):
     return toks[0], toks[1:]
 def _existing_script(arg, cwd):
     return os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg))))
-def _registry_find_allows(keywords):
-    cli = registry_cli()
-    if not cli or not keywords: return False
+
+def _wheel_skill_roots(cwd=""):
+    home = os.path.expanduser("~")
+    claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
+    codex = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
+    roots = [os.path.join(claude, "skills", "wheel"),
+             os.path.join(home, ".agents", "skills", "wheel"),
+             os.path.join(codex, "skills", "wheel"),
+             os.path.dirname(wheel_upstream())]
+    plugin = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    if plugin:
+        roots.extend([os.path.join(plugin, "skills", "wheel"), plugin])
+    for pat in (os.path.join(claude, "plugins", "cache", "*", "*", "skills", "wheel"),):
+        try: roots.extend(glob.glob(pat))
+        except Exception: pass
+    if cwd:
+        root = os.path.abspath(os.path.expanduser(cwd))
+        roots.extend([os.path.join(root, ".claude", "skills", "wheel"),
+                      os.path.join(root, ".agents", "skills", "wheel"),
+                      os.path.join(root, ".codex", "skills", "wheel")])
+    return roots
+
+def _allowed_script(arg, cwd, filename):
+    """Only resolve a real script at <known wheel skill dir>/scripts/<filename>."""
     try:
-        p = subprocess.run(cli + ["find"] + list(keywords), capture_output=True, text=True, timeout=WHEEL_FIND_TIMEOUT)
+        raw = os.path.expanduser(os.path.expandvars(str(arg or "")))
+        if not raw: return None
+        path = raw if os.path.isabs(raw) else (os.path.join(cwd, raw) if cwd else os.path.abspath(raw))
+        path = os.path.abspath(path)
+        if os.path.basename(path) != filename or not os.path.isfile(path): return None
+        real = os.path.realpath(path)
+        for root in _wheel_skill_roots(cwd):
+            if not root: continue
+            target = os.path.realpath(os.path.join(root, "scripts", filename))
+            if real == target and os.path.isfile(target): return real
     except Exception as _error:
-        _diagnostic('wheel_gate', 'registry_find', _error)
+        _diagnostic('wheel_gate', 'allowed_script', _error)
+    return None
+
+REGISTRY_COLUMNS = 5
+REGISTRY_DATE_RE = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
+
+def _registry_find_valid(keywords):
+    """Read-only registry lookup matching wheel_registry.py cmd_find/read_rows/_expired."""
+    if not keywords: return False
+    try:
+        path = os.environ.get("WHEEL_REGISTRY") or os.path.expanduser("~/.wheel/registry.tsv")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                rows = [line.rstrip("\r\n") for line in fh]
+        except (OSError, ValueError, TypeError):
+            return False
+        keys = [str(k).lower() for k in keywords if k]
+        if not keys: return False
+        hits = [text for text in rows if any(k in text.lower() for k in keys)]
+        for text in hits[-5:]:
+            due = None
+            if text.count("\t") == REGISTRY_COLUMNS - 1:
+                raw = text.split("\t")[4].strip()
+                if REGISTRY_DATE_RE.match(raw or ""):
+                    try: due = datetime.datetime.fromisoformat(raw).date()
+                    except ValueError: due = None
+            if due is not None and due >= datetime.date.today():
+                return True
         return False
-    if p.returncode != 0: return False
-    return any(line.lstrip().startswith("[有效]") for line in p.stdout.splitlines())
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'registry_find_data', _error)
+        return False
+
+def _find_invocation(tokens, cwd):
+    script, rest = _executed_script(tokens)
+    if not script or os.path.basename(script) != "wheel_registry.py": return None
+    if (rest[0] if rest else "") != "find": return None
+    keywords = [a for a in rest[1:] if a]
+    if not keywords: return None
+    path = _allowed_script(script, cwd, "wheel_registry.py")
+    return (path, keywords) if path else None
+
 def ran_wheel(tool_name, tool_input, cwd=""):
     if tool_name == "Bash":
         command = str(tool_input.get("command") or "")
-        for tokens in shell_tokens(command):
+        segments = list(shell_tokens(command))
+        if len(segments) == 1:
+            found = _find_invocation(segments[0], cwd)
+            if found and _registry_find_valid(found[1]): return True
+        for tokens in segments:
             script, rest = _executed_script(tokens)
             if not script: continue
             base = os.path.basename(script)
@@ -120,10 +191,7 @@ def ran_wheel(tool_name, tool_input, cwd=""):
                 continue
             if base != "wheel_registry.py": continue
             sub = rest[0] if rest else ""
-            if sub == "add":
-                if _existing_script(script, cwd): return True
-                continue
-            if sub == "find" and _registry_find_allows([a for a in rest[1:] if a]):
+            if sub == "add" and _allowed_script(script, cwd, "wheel_registry.py"):
                 return True
         return False
     if tool_name in ("Skill", "SlashCommand"):
@@ -143,14 +211,42 @@ def glog(result, session_id=None, tool=None):
     try: gate_common.gate_record("wheel", result, session_id=session_id, tool=tool)
     except Exception: pass
 def shell_tokens(command):
-    parts = re.split(r"&&|\|\||[;|\n]", command or "")
-    for part in parts:
-        part = part.strip()
-        if not part: continue
-        try:
-            yield shlex.split(part)
-        except Exception:
-            yield part.split()
+    """Split shell operators outside quotes; quoted spaces/|/;/newlines stay in one token."""
+    s = command or ""
+    segments, tokens, buf, quote = [], [], [], None
+    def flush_word():
+        if buf:
+            tokens.append("".join(buf)); buf.clear()
+    def flush_segment():
+        flush_word()
+        if tokens:
+            segments.append(tokens[:]); tokens.clear()
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if quote:
+            if ch == quote:
+                quote = None; i += 1; continue
+            if ch == "\\" and quote == '"' and i + 1 < len(s):
+                nxt = s[i + 1]
+                if nxt in '"\\$`': buf.append(nxt)
+                else: buf.append(ch + nxt)
+                i += 2; continue
+            buf.append(ch); i += 1; continue
+        if ch in ("'", '"'):
+            quote = ch; i += 1; continue
+        if ch == "\\" and i + 1 < len(s):
+            buf.append(s[i + 1]); i += 2; continue
+        if s.startswith("&&", i) or s.startswith("||", i):
+            flush_segment(); i += 2; continue
+        if ch in ";|\n":
+            flush_segment(); i += 1; continue
+        if ch.isspace():
+            flush_word(); i += 1; continue
+        buf.append(ch); i += 1
+    flush_segment()
+    for seg in segments:
+        yield seg
 def _args_after_options(args, valued=()):
     out = []
     skip = 0

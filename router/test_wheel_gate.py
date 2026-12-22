@@ -79,7 +79,7 @@ def main():
         state = os.path.join(td, "s_unarmed_looked")
         run(call("Bash", {"command": "grep -iF x ~/.wheel/registry.tsv"}), state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("un-armed after a registry lookup must not block", not denied(res))
+        check("un-armed after reading registry.tsv directly must still block", denied(res))
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_first_off"),
                      {"GENIE_WHEEL_FIRST": "0"})
         check("GENIE_WHEEL_FIRST=0 turns off the un-armed block", not denied(res))
@@ -167,39 +167,90 @@ def main():
         res, _ = run(call("Write", {"file_path": new_file}), state, {"HOME": home})
         check("ds-claude installed still gates other new files", denied(res))
 
-        # ── the search itself clears the gate ──
+        # ── the search itself clears the gate only when find prints a [有效] line ──
         lookup_home = os.path.join(td, "lookup-home")
-        cli = os.path.join(lookup_home, "dev", "wheel", "skills", "wheel", "scripts", "wheel_registry.py")
+        upstream = os.path.join(lookup_home, "dev", "wheel")
+        cli = os.path.join(upstream, "skills", "wheel", "scripts", "wheel_registry.py")
         os.makedirs(os.path.dirname(cli))
         open(os.path.join(os.path.dirname(os.path.dirname(cli)), "SKILL.md"), "w").close()
+        with open(cli, "w") as f:
+            f.write("import sys\n"
+                    "a = sys.argv[1:]\n"
+                    "kw = ' '.join(a[1:])\n"
+                    "if a[:1] == ['find'] and 'validcard' in kw: print('[有效] 2026-01-01 card')\n"
+                    "elif a[:1] == ['find'] and 'oldcard' in kw: print('[過期] 2020-01-01 card')\n"
+                    "elif a[:1] == ['find'] and 'boom' in kw: print('[有效] x'); sys.exit(1)\n"
+                    "elif a[:1] == ['find']: print('無舊卡')\n")
+        community = os.path.join(upstream, "scripts", "wheel_community.py")
+        os.makedirs(os.path.dirname(community), exist_ok=True)
+        open(community, "w").close()
         lookup_env = {"HOME": lookup_home, "GENIE_WHEEL_UPSTREAM": ""}
-        state = os.path.join(td, "s_clear")
-        arm(state)
-        open(cli, "w").close()
-        res, _ = run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
-                     state, lookup_env)
-        check("registry lookup must not block", not denied(res))
-        res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("after the lookup the gate is open", not denied(res))
+        rpath = "~/dev/wheel/skills/wheel/scripts/wheel_registry.py"
 
+        def lookup_run(command, sid, env=None):
+            st = os.path.join(td, "s_" + sid)
+            arm(st)
+            run(call("Bash", {"command": command}), st, env or lookup_env)
+            res, _ = run(call("Write", {"file_path": new_file}), st, env or lookup_env)
+            return not denied(res)
+
+        check("registry find with [有效] clears the gate",
+              lookup_run("python3 %s find validcard" % rpath, "lookup_valid"))
         for i, path in enumerate(("$HOME/dev/wheel/skills/wheel/scripts/wheel_registry.py",
                                   '"${HOME}/dev/wheel/skills/wheel/scripts/wheel_registry.py"')):
-            state = os.path.join(td, "s_expanded_lookup_%d" % i)
-            arm(state)
-            run(call("Bash", {"command": "python3 " + path + " find x"}), state, lookup_env)
-            res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
-            check("lookup via " + path + " clears the gate", not denied(res))
+            check("find via " + path + " with [有效] clears the gate",
+                  lookup_run("python3 " + path + " find validcard", "expanded_valid_%d" % i))
+        check("find with [過期] must not clear the gate",
+              not lookup_run("python3 %s find oldcard" % rpath, "lookup_old"))
+        check("find with 無舊卡 must not clear the gate",
+              not lookup_run("python3 %s find nothinghere" % rpath, "lookup_none"))
+        check("find exiting nonzero must not clear the gate",
+              not lookup_run("python3 %s find boom" % rpath, "lookup_err"))
+        check("wheel_registry.py force status must not clear the gate",
+              not lookup_run("python3 %s force status" % rpath, "lookup_force"))
+        check("wheel_registry.py audit/check must not clear the gate",
+              not lookup_run("python3 %s audit" % rpath, "lookup_audit")
+              and not lookup_run("python3 %s check" % rpath, "lookup_check"))
+        check("direct registry.tsv read must not clear the gate",
+              not lookup_run("tail -5 ~/.wheel/registry.tsv", "lookup_tail")
+              and not lookup_run("grep -iF x .wheel/registry.tsv", "lookup_grep")
+              and not lookup_run("cat ~/.wheel/registry.tsv", "lookup_cat"))
+        check("echoing wheel_community.py must not clear the gate",
+              not lookup_run("echo %s" % community, "lookup_echo_comm")
+              and not lookup_run("echo python3 %s find validcard" % rpath, "lookup_echo_reg"))
+        check("nonexistent wheel_community.py must not clear the gate",
+              not lookup_run("python3 /tmp/nope/wheel_community.py x", "lookup_missing_comm"))
+        check("executing existing wheel_community.py clears the gate",
+              lookup_run("python3 %s 'sqlite lock'" % community, "lookup_comm"))
+        check("wheel_registry.py add (existing) clears the gate",
+              lookup_run("python3 %s add --quick 採用 p c 30" % rpath, "lookup_add"))
+        check("wheel_registry.py add with nonexistent path must not clear the gate",
+              not lookup_run("python3 /tmp/nope/wheel_registry.py add --quick x", "lookup_add_missing"))
+
+        # find timeout (3s) must not clear the gate
+        slow_up = os.path.join(td, "slow-wheel")
+        slow_cli = os.path.join(slow_up, "skills", "wheel", "scripts", "wheel_registry.py")
+        os.makedirs(os.path.dirname(slow_cli))
+        open(os.path.join(os.path.dirname(os.path.dirname(slow_cli)), "SKILL.md"), "w").close()
+        with open(slow_cli, "w") as f:
+            f.write("import time\ntime.sleep(5)\nprint('[有效] late')\n")
+        t_start = __import__("time").time()
+        slow_cleared = lookup_run("python3 %s find validcard" % slow_cli, "lookup_slow",
+                                  {"GENIE_WHEEL_UPSTREAM": slow_up, "HOME": td})
+        slow_elapsed = __import__("time").time() - t_start
+        check("find timeout (3s) must not clear the gate", not slow_cleared)
+        check("find timeout returns near 3s", slow_elapsed < 4.5)
 
         os.unlink(cli)
         state = os.path.join(td, "s_missing_lookup")
         arm(state)
-        run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
-            state, lookup_env)
+        run(call("Bash", {"command": "python3 %s find validcard" % rpath}), state, lookup_env)
         res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
         check("a missing registry script must not clear the gate", denied(res))
         reason = (res or {}).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
         check("without the CLI the deny message points to the wheel skill",
-              "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason)
+              "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason
+              and "[有效]" in reason)
 
         state = os.path.join(td, "s_skill")
         arm(state)

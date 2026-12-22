@@ -9,6 +9,7 @@ except Exception:
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from overlap import registry_cli, wheel_available
@@ -75,18 +76,56 @@ def clear_gate(session_id):
         _diagnostic('wheel_gate', 'clear_gate', _error)
         pass
 def lookup_instruction():
+    return ("Run the wheel skill (/wheel Quick) first. "
+            "Checking old cards only counts if the result has a line starting [有效].")
+WHEEL_FIND_TIMEOUT = 3
+def _executed_script(tokens):
+    """(script_arg, rest) for a simple command that executes a script; echo/args-提到不算。"""
+    toks = list(tokens)
+    while toks and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]) or toks[0] in ("sudo", "env", "command", "nohup", "time")):
+        first = toks.pop(0)
+        if first in ("sudo", "env"):
+            while toks and toks[0].startswith("-"): toks.pop(0)
+    if not toks: return None, []
+    prog = os.path.basename(toks[0])
+    if prog.startswith("python") or prog in ("node", "bun", "deno", "sh", "bash", "zsh"):
+        i = 1
+        while i < len(toks) and toks[i].startswith("-"):
+            if toks[i] in ("-c", "-m", "-e", "--eval"): return None, []
+            i += 1
+        if i >= len(toks): return None, []
+        return toks[i], toks[i + 1:]
+    return toks[0], toks[1:]
+def _existing_script(arg, cwd):
+    return os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg))))
+def _registry_find_allows(keywords):
     cli = registry_cli()
-    if cli is None: return "Run the wheel skill (/wheel Quick)."
-    command = " ".join(shlex.quote(arg) for arg in cli)
-    return 'Run this now: ' + command + ' find "<what you are building>" (or /wheel Quick).'
+    if not cli or not keywords: return False
+    try:
+        p = subprocess.run(cli + ["find"] + list(keywords), capture_output=True, text=True, timeout=WHEEL_FIND_TIMEOUT)
+    except Exception as _error:
+        _diagnostic('wheel_gate', 'registry_find', _error)
+        return False
+    if p.returncode != 0: return False
+    return any(line.lstrip().startswith("[有效]") for line in p.stdout.splitlines())
 def ran_wheel(tool_name, tool_input, cwd=""):
     if tool_name == "Bash":
         command = str(tool_input.get("command") or "")
-        if "wheel_registry.py" in command:
-            try:
-                return any(os.path.basename(arg) == "wheel_registry.py" and os.path.isfile(os.path.join(cwd, os.path.expanduser(os.path.expandvars(arg)))) for arg in shlex.split(command))
-            except ValueError: return False
-        return ".wheel/registry.tsv" in command
+        for tokens in shell_tokens(command):
+            script, rest = _executed_script(tokens)
+            if not script: continue
+            base = os.path.basename(script)
+            if base == "wheel_community.py":
+                if _existing_script(script, cwd): return True
+                continue
+            if base != "wheel_registry.py": continue
+            sub = rest[0] if rest else ""
+            if sub == "add":
+                if _existing_script(script, cwd): return True
+                continue
+            if sub == "find" and _registry_find_allows([a for a in rest[1:] if a]):
+                return True
+        return False
     if tool_name in ("Skill", "SlashCommand"):
         text = " ".join(str(v) for v in tool_input.values() if isinstance(v, str))
         return "wheel" in text.lower()

@@ -2,6 +2,10 @@
 
 每一版改了什麼。最新的在最上面。 · What changed in each version, newest first.
 
+## Unreleased
+
+- 停損新增第三軸「派工軸」：每張單最多重工 2 次、退件理由轉成機械驗收、審查一次列完、驗收須能失敗、基礎設施 bug 擋到第 2 張單才修、工具失敗先查派工設定、失敗分層回報。 · Stop-loss gains a third axis, dispatch: at most 2 reworks per ticket, rejection reasons become mechanical acceptance checks, reviewers list every issue once, acceptance must be able to fail, an infra bug waits for a second ticket, tool failures are triaged against dispatch settings first, and failures are reported by layer.
+
 ## 0.7.3 — 2026-12-20
 
 - 移除 Genie-advisor（`!advisor`、`prefs.py advisor`）：Claude Code 的 advisor 工具已宣布廢棄。 · Removed Genie-advisor (`!advisor`, `prefs.py advisor`) — Claude Code's advisor tool is deprecated.

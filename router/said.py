@@ -5,9 +5,13 @@ MAIL = re.compile(r"^\u2500{2,} From: [^\n]*\u2500{2,}[ \t]*$(?:.*^\[Agent mail\
 def owner_text(text):
     """What the owner typed: the message without agent mail and Orca's own blocks."""
     if re.match(r"\s*You are working inside Orca\b", text): return ""
-    text = re.split(r"^\[Orca event:", MAIL.sub("\n\n", text), maxsplit=1, flags=re.M)[0]
-    parts = re.split(r"\n[ \t]*\n", text)
-    return "\n\n".join(p for p in parts if not re.match(r"\s*\[(?:Orca:|Agent mail\b)", p)).strip()
+    text = re.sub(r"^(?=\[Orca event:)", "\n\n", MAIL.sub("\n\n", text), flags=re.M)
+    kept = []
+    for p in re.split(r"\n[ \t]*\n", text):
+        if re.match(r"\s*\[Orca event:", p):
+            if "Everything between the markers below" in p: break  # someone else's text runs to the end
+        elif p.strip() and not re.match(r"\s*\[(?:Orca:|Agent mail\b)", p): kept.append(p)
+    return "\n\n".join(kept).strip()
 COMPACTED = re.compile(rb'"subtype":\s*"compact_boundary"|"type":\s*"compacted"')
 def _compacted(path, offset):
     """(compacted since offset, new offset); only the new tail is read."""
@@ -18,8 +22,9 @@ def _compacted(path, offset):
         tail = fh.read(size - offset)
     cut = tail.rfind(b"\n") + 1  # a half-written line is read again next time
     return bool(COMPACTED.search(tail[:cut])), offset + cut
-def first_time(data, text):
-    """True when the model does not have `text` yet. Any doubt means True."""
+def first_time(data, text, slot=""):
+    """True when the model does not have `text` yet. Any doubt means True.
+    With `slot`, only the last text said there counts, so "same as before" has one meaning."""
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or ""))
     transcript = data.get("transcript_path")
     if not sid or not transcript: return True
@@ -32,7 +37,9 @@ def first_time(data, text):
         compacted, offset = _compacted(transcript, offset)
         if compacted: said = []
         key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        if slot: key = slot + ":" + key
         new = key not in said
+        if slot and new: said = [k for k in said if not k.startswith(slot + ":")]
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump({"offset": offset, "said": said + [key] if new else said}, fh)

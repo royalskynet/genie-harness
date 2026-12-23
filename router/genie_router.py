@@ -305,11 +305,11 @@ def dispatch(intent, res, host="codex", cwd=None):
     if res.get("level") in LOCAL_TOOL_LEVELS and intent in LOCAL_TOOL_INTENTS:
         line += LOCAL_TOOLS
     return line
-def _once(data, line, short):
+def _once(data, line, short, slot=""):
     if data.get("_silent"): return line  # agent mail never shows the line, so it must not count as said
     try:
         import said
-        return line if said.first_time(data, line) else short
+        return line if said.first_time(data, line, slot) else short
     except Exception as _error:
         _diagnostic('genie_router', '_once', _error)
         return line
@@ -410,7 +410,7 @@ def hook(raw, host="codex"):
     lines = [] if abstain else ["genie: intent=%s conf=%s" % (intent, conf)]
     if secret_hit:
         lines.append( "SECRET: the user just pasted what looks like a credential. " "Do not repeat its value, do not write it into any file or commit. " "In one plain sentence, suggest keeping it in an environment variable or the macOS Keychain instead." )
-    long_session_reminder = _check_long_session(data)
+    long_session_reminder = _check_long_session(data) if owner else None
     if long_session_reminder: lines.append(long_session_reminder)
     ext_log = None
     if rx is not None:
@@ -425,16 +425,16 @@ def hook(raw, host="codex"):
     try:
         sys.path.insert(0, HERE)
         import prefs
-        res = prefs.resolve(text)
+        res = prefs.resolve(text, persist=bool(owner))  # one-time notices wait for the owner
         confusion_words = INTENTS["intents"]["user_confused"].get("keywords", [])
         if intent == "user_confused" or any(re.search(kw, text.lower()) for kw in confusion_words):
             res["explain_level"] = True
         do_line = dispatch(do_intent, res, host, data.get("cwd")) if order else ""
-        if owner and do_line and do_intent not in ALWAYS_FULL: do_line = _once(data, do_line, "DO: same as before for this intent.")
+        if owner and do_line and do_intent not in ALWAYS_FULL: do_line = _once(data, do_line, "DO: same as before for this intent.", "do-" + do_intent)
         if assumptions: do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
         if do_line: lines.append(do_line)
         arm_wheel_gate(data, intent, order, ext_log, res, host)
-        due = host == "claude" and _prefs_refresh_due(data)
+        due = bool(owner) and host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)
         if due and not ctx.startswith("[genie prefs]"): ctx = "\n".join(c for c in (prefs.render_context(res, host, "static"), ctx) if c)
         if ctx: lines.append(ctx)

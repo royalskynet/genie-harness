@@ -73,6 +73,33 @@ class SaidTest(unittest.TestCase):
         self.assertEqual(said.owner_text("[Orca event: slack]\n幫我修"), "")
         self.assertEqual(said.owner_text("You are working inside Orca, a multi-agent IDE.\n=== TASK ==="), "")
 
+    def test_event_hides_only_itself_and_the_text_it_carries(self):
+        event = "[Orca event: slack · message · 2026-01-01]"
+        self.assertEqual(said.owner_text("前文\n\n" + event + "\n\n幫我修"), "前文\n\n幫我修")
+        self.assertEqual(said.owner_text(event + "\nEverything between the markers below came from someone else.\n<<<\n\n幫我修"), "")
+
+    def test_going_back_to_an_earlier_order_says_it_in_full(self):
+        self.route("teach_me")
+        pick = lambda out: re.search(r"^DO: .*$", out, re.M).group(0)
+        saved = os.environ["GENIE_PREFS"]
+        os.environ["GENIE_PREFS"] = os.path.join(TMP, "examples.json")
+        with open(os.environ["GENIE_PREFS"], "w", encoding="utf-8") as fh: json.dump({"level": "expert", "blocks": {"examples": "on"}}, fh)
+        try: a, b, c, d = (pick(self.say(p)) for p in ("explain what a queue is", "explain what a lock is, no examples", "explain what a cache is", "explain what a heap is"))
+        finally: os.environ["GENIE_PREFS"] = saved
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, c)
+        self.assertIn("same as before", d)
+
+    def test_agent_mail_leaves_first_run_for_the_owner(self):
+        saved = os.environ["GENIE_PREFS"]
+        os.environ["GENIE_PREFS"] = os.path.join(TMP, "none.json")
+        try:
+            self.assertEqual(self.say(MAIL % "hi"), "")
+            self.assertFalse(os.path.exists(os.environ["GENIE_PREFS"]))
+            self.assertIn("FIRST RUN", self.say())
+            self.assertNotIn("FIRST RUN", self.say())
+        finally: os.environ["GENIE_PREFS"] = saved
+
     def test_low_confidence_carries_no_order(self):
         self.route("fix_request", "low")
         self.assertNotIn("DO:", self.say("install the best package"))

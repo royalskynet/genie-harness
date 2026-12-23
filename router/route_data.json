@@ -40,8 +40,6 @@
     "expert"
   ],
   "local_tools": " Prefer what is already on this machine (skills, CLIs via `--help`, repo scripts).",
-  "low_build_words": "\\b(?:build|create|make|write|implement|install|choose|pick|select)\\b|做一個|做個|寫一個|寫個|幫我寫|開發|實作|安裝|裝一個|選一個|選哪一?個|哪個好",
-  "low_wheel_do": "DO: Run %s (Quick) before designing, installing, or choosing.",
   "not_user_turn": "\\s*(?:<\\s*(?:task-notification|local-command-stdout|local-command-stderr|command-message|command-name|command-args|system-reminder|pasted_content|function_results|user-prompt-submit-hook)\\b|\\[(?:Artifact comment sent to Claude|Request interrupted)\\b)",
   "secret_run": "[A-Za-z0-9_\\-]{24,}",
   "secret_block": "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\\Z)",

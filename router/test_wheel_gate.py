@@ -249,6 +249,8 @@ def main():
         scan = "cat > %s.py <<'EOF'\nprint(len(open('x').read()))\nEOF\n" % tmp
         for name, cmd, want in (
                 ("scratch scan passes", scan + "python3 %s.py" % tmp, False),
+                ("reading a file whose name starts like a mode passes",
+                 scan.replace("open('x').read()", "Image.open('a.png').size + open(join(d, 'x.txt')).read()") + "python3 %s.py" % tmp, False),
                 ("scratch script left unrun is a new file", scan, True),
                 ("scratch script copied out is a new file", scan + "python3 %s.py && cp %s.py tool.py" % (tmp, tmp), True),
                 ("scratch script that writes is a new file", scan.replace("print(", "open('t.py','w').write(") + "python3 %s.py" % tmp, True),

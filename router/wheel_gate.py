@@ -143,7 +143,7 @@ def install_command(command):
     return False
 SCRATCH = re.compile(r"^(?:/private)?/tmp/[^\s'\"]+$")
 HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\t*\2(?=\n|$)", re.S)
-WRITES = re.compile(r"\.open\(\s*(?:mode\s*=\s*)?['\"][rbt]*[wax+]|\bopen\([^\n]*,\s*(?:mode\s*=\s*)?['\"][rb]*[wax+]|\.write(?:_text|_bytes|lines)?\(|(?:write|append)File|\b(?:shutil|subprocess|child_process|exec|eval)\b|\bos\.(?:system|popen|rename|replace|link|symlink)")
+WRITES = re.compile(r"(?:\.open\(\s*|\bopen\([^\n]*,\s*)(?:mode\s*=\s*)?['\"][rbt]*[wax+][bt+]*['\"]|\.write(?:_text|_bytes|lines)?\(|(?:write|append)File|\b(?:shutil|subprocess|child_process|exec|eval)\b|\bos\.(?:system|popen|rename|replace|link|symlink)")
 def throwaway(path, cmd):
     # A read-only script written to /tmp and run by the same command is a question being asked, not a thing
     # being built. One that writes files, is copied out, or is left there unrun still counts as a new file.

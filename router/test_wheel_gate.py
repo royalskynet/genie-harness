@@ -244,6 +244,26 @@ def main():
                       "CLAUDE_PLUGIN_ROOT": os.path.join(td, "plugin")})
         check("Claude project-local wheel arms the gate", denied(res))
 
+        # ── a read-only /tmp script run by the same command is a question, not a build ──
+        tmp = "/tmp/genie-wheel-%d" % os.getpid()
+        scan = "cat > %s.py <<'EOF'\nprint(len(open('x').read()))\nEOF\n" % tmp
+        for name, cmd, want in (
+                ("scratch scan passes", scan + "python3 %s.py" % tmp, False),
+                ("reading a file whose name starts like a mode passes",
+                 scan.replace("open('x').read()", "Image.open('a.png').size + open(join(d, 'x.txt')).read()") + "python3 %s.py" % tmp, False),
+                ("scratch script left unrun is a new file", scan, True),
+                ("scratch script copied out is a new file", scan + "python3 %s.py && cp %s.py tool.py" % (tmp, tmp), True),
+                ("scratch script that writes is a new file", scan.replace("print(", "open('t.py','w').write(") + "python3 %s.py" % tmp, True),
+                ("scratch script using Path.open('w') is a new file",
+                 scan.replace("print(len(open('x').read()))", "print(1, file=Path('t.json').open('w'))") + "python3 %s.py" % tmp, True),
+                ("scratch script using open(x, '+w') is a new file",
+                 scan.replace("print(len(open('x').read()))", "print(1, file=open('t.json', '+w'))") + "python3 %s.py" % tmp, True),
+                ("script outside /tmp is a new file", scan.replace(tmp, os.path.join(td, "tool")) + "python3 tool.py", True)):
+            state = os.path.join(td, "s_scratch_" + name.replace(" ", "_").replace("/", "_"))
+            arm(state)
+            res, _ = run(call("Bash", {"command": cmd}), state)
+            check(name, denied(res) == want)
+
         # ── kill switch ──
         state = os.path.join(td, "s_off")
         arm(state)

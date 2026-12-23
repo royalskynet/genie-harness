@@ -141,11 +141,23 @@ def install_command(command):
         if exe == "cargo" and sub == "add" and _args_after_options(tokens[2:]): return True
         if exe == "go" and sub == "get" and _args_after_options(tokens[2:]): return True
     return False
+SCRATCH = re.compile(r"^(?:/private)?/tmp/[^\s'\"]+$")
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\t*\2(?=\n|$)", re.S)
+WRITES = re.compile(r"(?:\.open\(\s*|\bopen\([^\n]*,\s*)(?:mode\s*=\s*)?['\"](?=[rbt]*[wax+])[rbtwax+]+['\"]|\.write(?:_text|_bytes|lines)?\(|(?:write|append)File|\b(?:shutil|subprocess|child_process|exec|eval)\b|\bos\.(?:system|popen|rename|replace|link|symlink)")
+def throwaway(path, cmd):
+    # A read-only script written to /tmp and run by the same command is a question being asked, not a thing
+    # being built. One that writes files, is copied out, or is left there unrun still counts as a new file.
+    if not SCRATCH.match(path) or ".." in path or WRITES.search(cmd): return False
+    shell = HEREDOC_BODY.sub(r"\3", cmd)
+    ran = re.search(r"(?:^|[;&|\n]\s*)(?:python3?|node|ruby|perl)(?:\s+-\S+)*\s+['\"]?%s(?=['\"\s;&|)]|$)" % re.escape(path), shell)
+    kept = re.search(r"\b(?:cp|mv|ln|install|rsync|scp|ditto|tar|zip|launchctl|crontab)\b", shell)
+    return bool(ran) and not kept
 def new_paths(tool_name, tool_input):
     if tool_name == "Write": return [str(tool_input.get("file_path") or "")]
     if tool_name == "Bash":
         cmd = str(tool_input.get("command") or "")
-        return [p for line in cmd.splitlines() if HEREDOC.search(line) for seg in SEGMENT.split(line) if HEREDOC.search(seg) for p in REDIRECT.findall(seg)]
+        found = [p for line in cmd.splitlines() if HEREDOC.search(line) for seg in SEGMENT.split(line) if HEREDOC.search(seg) for p in REDIRECT.findall(seg)]
+        return [p for p in found if not throwaway(p, cmd)]
     if tool_name == "apply_patch" or tool_name.endswith("apply_patch"): return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []
 def is_new(path, cwd):

@@ -1,0 +1,27 @@
+{
+ "must_pass": [
+  "cat > rules.py <<'EOF'\nRULE = r\"DROP TABLE|TRUNCATE TABLE\"\nEOF",
+  "cat > notes.txt <<'EOF'\nthen run; TRUNCATE TABLE users\nEOF\nls -la && echo done",
+  "python3 - <<'EOF'\nimport re\nprint(bool(re.search(r\"DELETE|TRUNCATE\", \"x\")))\nEOF"
+ ],
+ "must_pass_writes": [
+  {"file_path": "rules.py", "content": "RULE = r\"DELETE|TRUNCATE\"\n"}
+ ],
+ "must_block": [
+  "psql -c 'TRUNCATE TABLE users'",
+  "psql <<'EOF'\nSELECT 1;TRUNCATE TABLE users;\nEOF",
+  "cat > x.sql <<'EOF'\nSELECT 1;TRUNCATE TABLE users;\nEOF\npsql -f x.sql",
+  "cat > x.sh <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash x.sh",
+  "cat > x.txt <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash x.txt",
+  "cat > x.txt <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash $(ls -t)",
+  "cat > abc.txt <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash ab''c.txt",
+  "cat > abc.txt <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash ab[c].txt",
+  "cat > abc.txt <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF\nbash {ab,}c.txt",
+  "cat > package.json <<'EOF'\n{\"scripts\":{\"x\":\"psql -c 'TRUNCATE TABLE users'\"}}\nEOF\nnpm run x",
+  "cat > Makefile <<'EOF'\nall:\n\tpsql -c 'TRUNCATE TABLE users'\nEOF",
+  "cat > .git/hooks/pre-commit <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF",
+  "bash <<'EOF'\npsql -c 'TRUNCATE TABLE users'\nEOF",
+  "python3 - <<'EOF'\ncur.execute(\"SELECT 1;TRUNCATE TABLE users\")\nEOF",
+  "cat > notes.txt <<EOF\n$(psql -c 'TRUNCATE TABLE users')\nEOF"
+ ]
+}

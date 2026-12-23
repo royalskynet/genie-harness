@@ -6,11 +6,12 @@ def owner_text(text):
     """What the owner typed: the message without agent mail and Orca's own blocks."""
     if re.match(r"\s*You are working inside Orca\b", text): return ""
     text = re.sub(r"^(?=\[Orca event:)", "\n\n", MAIL.sub("\n\n", text), flags=re.M)
-    kept, parts = [], re.split(r"\n[ \t]*\n", text)
+    kept, parts = [], [p for p in re.split(r"\n[ \t]*\n", text) if p.strip()]
     for i, p in enumerate(parts):
         if re.match(r"\s*\[Orca event:", p):
-            if any("Everything between the markers below" in q for q in parts[i:]): break  # someone else's text runs to the end
-        elif p.strip() and not re.match(r"\s*\[(?:Orca:|Agent mail\b)", p): kept.append(p)
+            # someone else's text, announced here or right below, runs to the end
+            if re.search(r"^Everything between the markers below", p, re.M) or parts[i + 1:] and re.match(r"\s*Everything between the markers below", parts[i + 1]): break
+        elif not re.match(r"\s*\[(?:Orca:|Agent mail\b)", p): kept.append(p)
     return "\n\n".join(kept).strip()
 COMPACTED = re.compile(rb'"subtype":\s*"compact_boundary"|"type":\s*"compacted"')
 def _compacted(path, offset):

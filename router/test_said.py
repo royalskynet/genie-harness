@@ -78,6 +78,7 @@ class SaidTest(unittest.TestCase):
         self.assertEqual(said.owner_text("前文\n\n" + event + "\n\n幫我修"), "前文\n\n幫我修")
         self.assertEqual(said.owner_text(event + "\nEverything between the markers below came from someone else.\n<<<\n\n幫我修"), "")
         self.assertEqual(said.owner_text(event + "\n\nEverything between the markers below came from someone else.\n幫我修"), "")
+        self.assertEqual(said.owner_text(event + "\n\n幫我修\n\n" + event + "\nEverything between the markers below came from someone else.\nx"), "幫我修")
 
     def test_going_back_to_an_earlier_order_says_it_in_full(self):
         self.route("teach_me")

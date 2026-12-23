@@ -90,6 +90,44 @@ def _blank_heredocs(cmd):
             i += 1
             if end: break
     return "\n".join(out)
+# SQL rules need quoted text, so they used to read heredoc bodies too. A body that only becomes file text
+# is data; a body an interpreter reads is code, but `|` glued to a keyword there is a regex alternation.
+SQL_ALTERNATION = re.compile(r"\|(?=(?:TRUNCATE|DROP)\b)", re.IGNORECASE)
+CODE_FEED_RE = re.compile(r"\b(?:python[23]?|node|ruby|perl)\b[^|;&]*$")
+SINK_TO_FILE_RE = re.compile(r"^\s*(?:cat\s*>>?\s*|tee\s+(?:-a\s+)?)(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
+SINK_FILE_FIRST_RE = re.compile(r"^\s*>>?\s*(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
+# Allowlist, not a list of ways to run a file: npm, make, git hooks, globs and $(...) can all run it indirectly.
+INERT_RE = re.compile(r"^\s*(?:(?:cd|ls|cat|head|tail|wc|echo|printf|true|test|mkdir|pwd|stat|cmp|diff|grep)\b[^$`<>*?\[{\\]*)?$")
+def _sink_target(line, m):
+    before, after = line[:m.start()], line[m.end():]
+    hit = SINK_TO_FILE_RE.match(before) if not after.strip() else None
+    if hit is None and before.strip() == "cat": hit = SINK_FILE_FIRST_RE.match(after)
+    return hit.group(2) if hit else None
+def _sql_text(cmd):
+    lines = cmd.split("\n")
+    parts, i = [], 0          # [text, sink path or None]
+    while i < len(lines):
+        line = lines[i]
+        parts.append([line, None])
+        m = HEREDOC_RE.search(line)
+        i += 1
+        if not m: continue
+        target = _sink_target(line, m) if m.group(2) else None  # unquoted tag: the shell runs $(...) in the body
+        ext = os.path.basename(target) if target else ""
+        # a script, .sql, or extensionless file (Makefile, git hook) exists to be run by a later call
+        if SCRIPT_PATH.search(ext) or not re.search(r"[^.]\.(?!sql$)\w+$", ext, re.IGNORECASE): target = None
+        is_code = ext.endswith((".py", ".rb", ".pl")) or bool(CODE_FEED_RE.search(line[:m.start()]))
+        body = []
+        while i < len(lines) and (lines[i].lstrip("\t") if m.group(1) == "-" else lines[i]) != m.group(3):
+            body.append(lines[i])
+            i += 1
+        i += 1                # the closing tag is not a command
+        text = "\n".join(body)
+        parts.append([SQL_ALTERNATION.sub("_", text) if is_code else text, target])
+    skip = {k for n, (_, target) in enumerate(parts) if target for k in (n - 1, n)}
+    rest = "\n".join(t for k, (t, _) in enumerate(parts) if k not in skip)
+    if all(INERT_RE.match(seg) for seg in re.split(r"[;&|\n]", rest)): parts = [p for p in parts if p[1] is None]
+    return "\n".join(t for t, _ in parts)
 def _clean_path(s):
     junk = re.compile(r"^-|[0-7]{3,4}$|^(?:[ugoa]*[+=-])+$")
     toks = [t for t in s.strip().strip("'\"").split() if not junk.match(t)]
@@ -124,7 +162,7 @@ def inspect_command(cmd, _depth=0):
         for inner in _wrapped_scripts(stripped): hits.extend(inspect_command(inner, _depth + 1))
     if any(h[0] == "deny" for h in hits): return [h for h in hits if h[0] == "deny"][:1]
     live = _blank_quotes(_blank_heredocs(stripped))  # prose-safe: literals become spaces
-    sql_live = re.sub(r"[\"']", "", stripped)  # literals rules need the statement text
+    sql_live = re.sub(r"[\"']", "", _sql_text(stripped))  # literals rules need the statement text
     for name, rx, reason in BASH_DENY_C:
         hay = sql_live if name in LITERAL_RULES else live
         if rx.search(hay): hits.append(("deny", name, reason))
@@ -223,6 +261,7 @@ def inspect_text(path, text):
         if line.startswith("+"):
             line = line[1:].strip()          # apply_patch diff body
         if not line or CONTENT_ALLOW.search(line): continue
+        if base.endswith((".py", ".rb", ".pl")): line = SQL_ALTERNATION.sub("_", line)
         for severity, name, reason in inspect_command(line):
             if name in CONTENT_RULE_NAMES:
                 hits.append((severity, "content:" + name, "This script would run: " + reason))

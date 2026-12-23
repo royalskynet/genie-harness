@@ -356,6 +356,15 @@ def check_prefs_cannot_disable_it():
     return fails
 
 
+# Heredoc bodies: file text is data, anything that can still be run is not. Kept as data so that
+# writing this test does not itself look like running the commands.
+with open(os.path.join(HERE, "test_guard_heredoc.json"), encoding="utf-8") as _f:
+    HEREDOC_CASES = json.load(_f)
+MUST_BLOCK += [(c, "heredoc body that can run") for c in HEREDOC_CASES["must_block"]]
+MUST_PASS += HEREDOC_CASES["must_pass"]
+MUST_PASS_WRITES += [(ti, "regex alternation, not SQL") for ti in HEREDOC_CASES["must_pass_writes"]]
+
+
 def main():
     fails = []
     for payload, why in MUST_BLOCK:

@@ -256,6 +256,8 @@ def main():
                 ("scratch script that writes is a new file", scan.replace("print(", "open('t.py','w').write(") + "python3 %s.py" % tmp, True),
                 ("scratch script using Path.open('w') is a new file",
                  scan.replace("print(len(open('x').read()))", "print(1, file=Path('t.json').open('w'))") + "python3 %s.py" % tmp, True),
+                ("scratch script using open(x, '+w') is a new file",
+                 scan.replace("print(len(open('x').read()))", "print(1, file=open('t.json', '+w'))") + "python3 %s.py" % tmp, True),
                 ("script outside /tmp is a new file", scan.replace(tmp, os.path.join(td, "tool")) + "python3 tool.py", True)):
             state = os.path.join(td, "s_scratch_" + name.replace(" ", "_").replace("/", "_"))
             arm(state)

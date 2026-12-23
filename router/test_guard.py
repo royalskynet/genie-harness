@@ -362,6 +362,10 @@ with open(os.path.join(HERE, "test_guard_heredoc.json"), encoding="utf-8") as _f
     HEREDOC_CASES = json.load(_f)
 MUST_BLOCK += [(c, "heredoc body that can run") for c in HEREDOC_CASES["must_block"]]
 MUST_PASS += HEREDOC_CASES["must_pass"]
+# the same text is fine in notes.txt, but not in a file that a later call can run
+_note = next(c for c in HEREDOC_CASES["must_pass"] if "notes.txt" in c)
+MUST_BLOCK += [(_note.replace("notes.txt", f), "written now, run by a later call")
+               for f in ("m.mjs", "m.js", "m.cjs", "m.ts", "m.sql", "package.json", "justfile")]
 MUST_PASS_WRITES += [(ti, "regex alternation, not SQL") for ti in HEREDOC_CASES["must_pass_writes"]]
 
 

@@ -96,6 +96,7 @@ SQL_ALTERNATION = re.compile(r"\|(?=(?:TRUNCATE|DROP)\b)", re.IGNORECASE)
 CODE_FEED_RE = re.compile(r"\b(?:python[23]?|node|ruby|perl)\b[^|;&]*$")
 SINK_TO_FILE_RE = re.compile(r"^\s*(?:cat\s*>>?\s*|tee\s+(?:-a\s+)?)(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
 SINK_FILE_FIRST_RE = re.compile(r"^\s*>>?\s*(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
+PROSE_FILE_RE = re.compile(r"[^.]\.(?:md|markdown|rst|txt|log|csv|tsv)$", re.IGNORECASE)
 # Allowlist, not a list of ways to run a file: npm, make, git hooks, globs and $(...) can all run it indirectly.
 INERT_RE = re.compile(r"^\s*(?:(?:cd|ls|cat|head|tail|wc|echo|printf|true|test|mkdir|pwd|stat|cmp|diff|grep)\b[^$`<>*?\[{\\]*)?$")
 def _sink_target(line, m):
@@ -114,8 +115,7 @@ def _sql_text(cmd):
         if not m: continue
         target = _sink_target(line, m) if m.group(2) else None  # unquoted tag: the shell runs $(...) in the body
         ext = os.path.basename(target) if target else ""
-        # a script, .sql, or extensionless file (Makefile, git hook) exists to be run by a later call
-        if SCRIPT_PATH.search(ext) or not re.search(r"[^.]\.(?!sql$)\w+$", ext, re.IGNORECASE): target = None
+        if not PROSE_FILE_RE.search(ext): target = None  # .mjs, .sql, Makefile, package.json: a later call can run it
         is_code = ext.endswith((".py", ".rb", ".pl")) or bool(CODE_FEED_RE.search(line[:m.start()]))
         body = []
         while i < len(lines) and (lines[i].lstrip("\t") if m.group(1) == "-" else lines[i]) != m.group(3):

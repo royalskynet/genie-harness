@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 每則訊息附加的提示變短：同一段固定指示一個 session 只給一次完整版，壓縮對話後再給一次；低信心不附 `DO:`；代理信件與 Orca 通知不給建議（金鑰警告照給）。危險動作的停下確認與所有閘門不變。 · Per-message notes are shorter: each fixed instruction is given in full once per session and once more after a compact; low confidence carries no `DO:`; agent mail and Orca notices get no advice (the secret warning stays). The stop-and-confirm order for risky actions and every gate are unchanged.
 - 停損新增第三軸「派工軸」：每張單最多重工 2 次、退件理由轉成機械驗收、審查一次列完、驗收須能失敗、基礎設施 bug 擋到第 2 張單才修、工具失敗先查派工設定、失敗分層回報。 · Stop-loss gains a third axis, dispatch: at most 2 reworks per ticket, rejection reasons become mechanical acceptance checks, reviewers list every issue once, acceptance must be able to fail, an infra bug waits for a second ticket, tool failures are triaged against dispatch settings first, and failures are reported by layer.
 
 ## 0.7.3 — 2026-12-20

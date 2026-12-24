@@ -239,6 +239,9 @@ def shell_tokens(command):
             buf.append(s[i + 1]); i += 2; continue
         if s.startswith("&&", i) or s.startswith("||", i):
             flush_segment(); i += 2; continue
+        if ch == "#" and (i == 0 or s[i - 1] in " \t\n;|&("):  # a comment runs to the end of the line
+            while i < len(s) and s[i] != "\n": i += 1
+            continue
         if ch in ";|\n":
             flush_segment(); i += 1; continue
         if ch.isspace():

@@ -194,3 +194,15 @@ def test_arbitrary_path_same_name_script_not_executed_or_used(tmp_path):
     env = _env(tmp_path, reg)
     assert _after_bash(tmp_path, env, "python3 %s find validcard" % evil) is True
     assert not marker.exists()
+
+
+def test_comment_before_or_after_find_does_not_hide_a_valid_card(tmp_path):
+    _wheel_skill(tmp_path / "home" / ".claude" / "skills" / "wheel")
+    env = _env(tmp_path, _registry(tmp_path / "reg.tsv", [VALID_CARD]))
+    find = "python3 ~/.claude/skills/wheel/scripts/wheel_registry.py find validcard"
+    for cmd in ("# look for an old card\n" + find, find + "  # old card; one call"):
+        _assert_gate_active(tmp_path, env)
+        assert _after_bash(tmp_path, env, cmd) is False, cmd
+    # a commented-out call never ran, and # inside a word is not a comment
+    assert _after_bash(tmp_path, env, "# " + find, sid="commented") is True
+    assert _after_bash(tmp_path, env, find.replace("validcard", "no#validcard"), sid="hash") is True

@@ -99,7 +99,8 @@ class ClaimGateTests(unittest.TestCase):
 
     def test_slash_command_is_not_a_file_claim(self):
         self.assertEqual(self.run_hook("Use `/goal` to stay on track.", GENIE_CLAIM_GATE="1"), "")
-        path = (self.repo / "missing").as_posix()  # C:/... on Windows; replies quote paths with "/"
+        # C:/... on Windows, where replies quote paths with "/"; realpath expands 8.3 names like RUNNER~1
+        path = (Path(os.path.realpath(self.repo)) / "missing").as_posix()
         self.assertIn(path, self.run_hook(f"Wrote {path}.", GENIE_CLAIM_GATE="1"))
         root_dir = "/" + self.repo.name + "-not-created"
         self.assertIn(root_dir, self.run_hook(f"Wrote `{root_dir}/`.",

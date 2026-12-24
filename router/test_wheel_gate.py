@@ -38,6 +38,7 @@ def minimal_env(state_dir, env_extra=None):
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
            "LANG": os.environ.get("LANG", "C.UTF-8"),
            "HOME": home,
+           "USERPROFILE": home,  # Windows resolves ~ from USERPROFILE
            "CLAUDE_CONFIG_DIR": os.path.join(home, ".claude"),
            "CODEX_HOME": os.path.join(home, ".codex"),
            "GENIE_STATE_DIR": state_dir,
@@ -238,12 +239,12 @@ def main():
               and not lookup_run("grep -iF x .wheel/registry.tsv", "lookup_grep")
               and not lookup_run("cat ~/.wheel/registry.tsv", "lookup_cat"))
         check("echoing wheel_community.py must not clear the gate",
-              not lookup_run("echo %s" % community, "lookup_echo_comm")
+              not lookup_run("echo %s" % community.replace(os.sep, "/"), "lookup_echo_comm")
               and not lookup_run("echo python3 %s find validcard" % rpath, "lookup_echo_reg"))
         check("nonexistent wheel_community.py must not clear the gate",
               not lookup_run("python3 /tmp/nope/wheel_community.py x", "lookup_missing_comm"))
         check("executing existing wheel_community.py clears the gate",
-              lookup_run("python3 %s 'sqlite lock'" % community, "lookup_comm"))
+              lookup_run("python3 %s 'sqlite lock'" % community.replace(os.sep, "/"), "lookup_comm"))  # shell commands use "/"
         check("wheel_registry.py add (existing) clears the gate",
               lookup_run("python3 %s add --quick 採用 p c 30" % rpath, "lookup_add"))
         check("wheel_registry.py add with nonexistent path must not clear the gate",
@@ -258,7 +259,7 @@ def main():
         with open(slow_cli, "w") as f:
             f.write("import time\nopen(%r, 'w').write('ran')\ntime.sleep(5)\nprint('[有效] late')\n" % slow_marker)
         t_start = __import__("time").time()
-        slow_cleared = lookup_run("python3 %s find validcard" % slow_cli, "lookup_slow",
+        slow_cleared = lookup_run("python3 %s find validcard" % slow_cli.replace(os.sep, "/"), "lookup_slow",
                                   {"GENIE_WHEEL_UPSTREAM": slow_up, "HOME": td, "WHEEL_REGISTRY": lookup_reg})
         slow_elapsed = __import__("time").time() - t_start
         check("find reads registry data, does not execute the wheel script",

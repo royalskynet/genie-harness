@@ -18,6 +18,7 @@ say which one, so the next person knows what they are protecting.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -160,7 +161,8 @@ def test_shell_parses(fails):
     for f in tracked_files():
         if not (f.endswith(".sh") or f.endswith(".bash")):
             continue
-        p = subprocess.run(["bash", "-n", f], capture_output=True, text=True)
+        p = subprocess.run([shutil.which("bash") or "bash", "-n", f],  # bare "bash" is the WSL launcher on Windows
+                           capture_output=True, text=True)
         if p.returncode != 0:
             fails.append("%s is not valid bash: %s" % (rel(f), p.stderr.strip()[:140]))
 

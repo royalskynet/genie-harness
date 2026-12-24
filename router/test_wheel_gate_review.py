@@ -25,6 +25,7 @@ def _env(tmp, registry=None, upstream=None):
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "HOME": str(home),
+        "USERPROFILE": str(home),  # Windows resolves ~ from USERPROFILE
         "CLAUDE_CONFIG_DIR": str(home / ".claude"),
         "CODEX_HOME": str(home / ".codex"),
         "GENIE_STATE_DIR": str(tmp / "state"),
@@ -143,7 +144,7 @@ def test_quoted_pipe_and_semicolon_in_find_keywords_from_registry(tmp_path):
         "2026-01-01\t採用\tlogs; metrics\tfoo\t2099-01-01",
     ])
     env = _env(tmp_path, reg, upstream)
-    cli = skill / "scripts" / "wheel_registry.py"
+    cli = (skill / "scripts" / "wheel_registry.py").as_posix()  # shell commands use "/", on Windows too
     _assert_gate_active(tmp_path, env)
     assert _after_bash(tmp_path, env, 'python3 %s find "logging | metrics"' % cli) is False
     assert _after_bash(tmp_path, env, 'python3 %s find "logs; metrics"' % cli) is False
@@ -157,7 +158,7 @@ def test_only_single_unconnected_find_call_can_clear(tmp_path):
     _wheel_skill(skill, marker=marker)
     reg = _registry(tmp_path / "reg.tsv", [VALID_CARD])
     env = _env(tmp_path, reg, upstream)
-    cli = skill / "scripts" / "wheel_registry.py"
+    cli = (skill / "scripts" / "wheel_registry.py").as_posix()  # shell commands use "/", on Windows too
     for cmd in (
         'python3 %s find validcard && echo "[有效] card"' % cli,
         'python3 %s find validcard | echo "[有效] card"' % cli,

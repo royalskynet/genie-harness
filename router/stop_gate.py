@@ -10,8 +10,9 @@ DATA = gate_common.load_data("gate_data.json")
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 URL_CHAR = r"""(?:[^\s<>()\[\]`"'“”‘’，。、！？；]|'(?!/>)(?=[\w/%~+@=]))"""
 URL_RE = re.compile(r"[a-zA-Z][\w+.-]*://(?:%s|\(%s+\)|\[(?!\^)%s*\])+" % (URL_CHAR, URL_CHAR, URL_CHAR))
-BARE_PATH_RE = re.compile(r"[\w.~+-]*/[\w./+-]*")
-PATH_LITERAL_RE = re.compile(r"[\w.~+ -]*/[\w./+ -]*")
+DRIVE = r"(?:(?<![\w.~+-])[A-Za-z]:(?=/))?"  # Windows drive prefix, as in C:/repo/file
+BARE_PATH_RE = re.compile(DRIVE + r"[\w.~+-]*/[\w./+-]*")
+PATH_LITERAL_RE = re.compile(DRIVE + r"[\w.~+ -]*/[\w./+ -]*")
 PATH_TOKEN_RE = re.compile(r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|(?P<path>%s)" % BARE_PATH_RE.pattern)
 SLASH_COMMAND_RE = re.compile(r"/[\w-]+")
 def path_tokens(text):
@@ -43,7 +44,7 @@ def extract(text):
         tok = tok.rstrip("/.")
         if not has_trailing_slash and SLASH_COMMAND_RE.fullmatch(tok):
             continue  # ambiguous bare /name (e.g. /goal), not evidence of a file claim
-        if not (tok.startswith(("/", "~/", "./", "../")) or "." in tok):
+        if not (tok.startswith(("/", "~/", "./", "../")) or re.match(r"[A-Za-z]:/", tok) or "." in tok):
             continue  # bare a/b with no anchor or extension: not a path claim
         if tok and tok not in seen_path:
             seen_path.add(tok)

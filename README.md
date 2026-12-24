@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/royalskynet/genie-harness/main/get.
   - **Claude Code**：第一次開 session 時在背景下載到 `~/.genie/model`。下載完前一樣能用，由模型自己判斷意圖。
   - **Codex**：`install.sh` 安裝時當場下載到 repo 裡的 `router/model`，下載完才裝完。
 - **wheel（找輪子）**：在另一個 repo，`get.sh` 會問你要不要裝到 `~/dev/wheel`（見上面附加元件）。手動裝 Codex 版時沒有它，安裝器印 `skipping wheel` 照樣裝完，只是少了找輪子。
-- **平台**：macOS 實測可用。Linux、WSL 沒有實測。Windows 原生不支援（hook 是 sh 腳本）。
+- **平台**：macOS 實測可用。Linux、WSL 沒有實測。Windows 要裝 Git for Windows，在 Git Bash 裡跑安裝指令（hook 是 sh 腳本）；CI 在 Windows 跑同一套測試。Claude Code 外掛的 hook 用 `python3` 這個指令名，Windows 只有 `python` 時要自己補一個 `python3`。
 - **想裝 numpy 但裝不上**：Homebrew Python 出現 `externally-managed-environment` 時，跑 `python3 -m pip install --user --break-system-packages numpy`。
 
 ### 更新
@@ -343,7 +343,7 @@ Or inside Claude Code: `/plugin marketplace add royalskynet/genie-harness`, then
   - **Claude Code**: downloaded in the background to `~/.genie/model` on the first session. Until then it still works; the model judges intent itself.
   - **Codex**: `install.sh` downloads it on the spot into the repo's `router/model`; install finishes after the download.
 - **wheel (prior-art search)**: lives in a separate repo; `get.sh` offers to install it to `~/dev/wheel` (see add-ons above). A manual Codex install without it prints `skipping wheel` and finishes, minus prior-art search.
-- **Platforms**: tested on macOS. Linux and WSL untested. Native Windows unsupported (hooks are sh scripts).
+- **Platforms**: tested on macOS. Linux and WSL untested. Windows needs Git for Windows; run the installer from Git Bash (hooks are sh scripts), and CI runs the same test suite on Windows. The Claude Code plugin hooks call `python3` by name, so a Windows machine that only has `python` needs a `python3` on PATH.
 - **numpy won't install** (optional): on Homebrew Python with `externally-managed-environment`, run `python3 -m pip install --user --break-system-packages numpy`.
 
 ### Update

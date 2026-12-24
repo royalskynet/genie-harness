@@ -7,7 +7,7 @@ import tempfile
 import argparse
 def run_with_timeout(cmd, input_data, env, timeout=2):
     try:
-        proc = subprocess.run(cmd, input=input_data, capture_output=True, text=True, timeout=timeout, env=env, )
+        proc = subprocess.run(cmd, input=input_data, capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env, )
         return proc.returncode, proc.stdout, False
     except subprocess.TimeoutExpired: return -1, "", True
     except Exception: return -1, "", False

@@ -54,6 +54,10 @@ def setup(t, ps_text):
     with open(fake, "w") as fh:
         fh.write(FAKE_CLAUDE % {"py": sys.executable, "t": t, "c": c, "pd": pd})
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+    if os.name == "nt":  # no shebangs on Windows: a .cmd launcher stands in for the executable
+        with open(fake + ".cmd", "w") as fh:
+            fh.write('@"%s" "%s" %%*\n' % (sys.executable, fake))
+        fake += ".cmd"
     ps = os.path.join(t, "ps.txt")
     if ps_text is not None:
         with open(ps, "w") as fh:

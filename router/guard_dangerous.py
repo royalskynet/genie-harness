@@ -240,12 +240,13 @@ def inspect_git(cmd, cwd=None):
 def inspect_path(path):
     if not path or not isinstance(path, str): return []
     p = os.path.expanduser(path.strip())
-    if not os.path.isabs(p):
+    if not (os.path.isabs(p) or p.startswith(("/", "\\"))):  # on Windows "/etc/x" has no drive yet is not relative
         return []  # relative -> inside the project; not our business
     home = os.path.expanduser("~")
     forms = [p]
-    if home and p.startswith(home):
-        forms.append("~" + p[len(home):])   # so `~/.ssh/id_rsa` rules match absolute paths
+    if os.sep != "/": forms.append(p.replace(os.sep, "/"))  # the rules are written with "/"
+    if home and os.path.normcase(p).startswith(os.path.normcase(home)):
+        forms.append("~" + p[len(home):].replace(os.sep, "/"))   # so `~/.ssh/id_rsa` rules match absolute paths
     for name, rx, reason in PATH_DENY_C:
         if any(rx.match(f) for f in forms): return [("deny", name, reason)]
     for name, rx, reason in PATH_WARN_C:
@@ -296,7 +297,7 @@ def _log_bypass(what):
     try:
         log = os.path.expanduser("~/.claude/logs/genie-guard-bypass.log")
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        with open(log, "a") as fh:
+        with open(log, "a", encoding="utf-8") as fh:
             fh.write("%s\n" % what)
     except Exception as _error:
         _diagnostic('guard_dangerous', '_log_bypass', _error)

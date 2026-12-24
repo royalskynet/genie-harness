@@ -41,6 +41,7 @@ def main(argv):
     name, _, mkt = key.partition("@")
     pdir = os.path.expanduser(os.environ.get("CLAUDE_PLUGINS_DIR", "~/.claude/plugins"))
     claude = os.environ.get("CLAUDE_BIN", "claude")
+    claude = shutil.which(claude) or claude  # Windows: finds claude.cmd / claude.exe
     cache = os.path.join(pdir, "cache", mkt, name)
     with open(os.path.join(pdir, "installed_plugins.json"), encoding="utf-8") as fh:
         entries = json.load(fh).get("plugins", {}).get(key, [])

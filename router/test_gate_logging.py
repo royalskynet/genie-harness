@@ -17,7 +17,7 @@ class GateLoggingTest(unittest.TestCase):
         self.log = tmp / "gate.jsonl"
         self.transcript = tmp / "transcript.jsonl"
         self.env = dict(
-            os.environ, HOME=str(tmp), GENIE_STATE_DIR=str(tmp / "state"),
+            os.environ, HOME=str(tmp), USERPROFILE=str(tmp), GENIE_STATE_DIR=str(tmp / "state"),
             GENIE_PREFS=str(tmp / "prefs.json"), GENIE_GATE_LOG=str(self.log),
             GENIE_DECIDE_LOG="0", GENIE_ALLOW_DANGEROUS="", GENIE_GUARD_ALLOW="",
             GENIE_DONE_GATE="", GENIE_BIG_OUTPUT_LINES="1", GENIE_BIG_OUTPUT_SHADOW="0",

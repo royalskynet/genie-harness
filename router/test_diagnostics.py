@@ -53,9 +53,8 @@ class DiagnosticsTest(unittest.TestCase):
         self.path.write_text('bad json')
         d.diag_record('hook', 'parse', ValueError())
         self.assertEqual(len(self.records()), 1)
-        import fcntl
         with self.path.open() as stream:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            d.lock_nb(stream)
             before = self.path.read_bytes()
             d.diag_record('hook', 'parse', ValueError())
             self.assertEqual(self.path.read_bytes(), before)
@@ -72,7 +71,7 @@ class DiagnosticsTest(unittest.TestCase):
         blocked.write_text('file')
         for destination in (self.path, blocked / 'diagnostics.json'):
             for script in ('genie_router.py', 'guard_dangerous.py', 'wheel_gate.py'):
-                env = dict(os.environ, HOME=self.tmp.name, GENIE_DIAGNOSTICS=str(destination),
+                env = dict(os.environ, HOME=self.tmp.name, USERPROFILE=self.tmp.name, GENIE_DIAGNOSTICS=str(destination),
                            GENIE_STATE_DIR=str(Path(self.tmp.name) / 'state'), GENIE_LOG='0')
                 run = subprocess.run([sys.executable, str(ROOT / script)], input='{broken',
                                      capture_output=True, text=True, env=env, timeout=10)

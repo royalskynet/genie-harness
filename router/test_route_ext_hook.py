@@ -292,7 +292,7 @@ def test_fix_true_turn_gets_fix():
 
 
 def test_escalate_timeout():
-    """7. Escalate sleeps 6s -> hook returns within 5s (timeout 4s enforced)."""
+    """7. Escalate sleeps 12s -> hook returns within 8s (timeout 4s enforced)."""
     with tempfile.TemporaryDirectory() as tmp:
         table = write_temp_table(tmp, """## 任務路由表
 | 情境 | 動作 | 關鍵字 |
@@ -307,18 +307,20 @@ def test_escalate_timeout():
             "turn_cmd": [os.path.join(tmp, "turn.sh")],
             "shadow": False
         })
-        esc_path, esc_marker = write_escalate_script(tmp, '{"status":"ok","tier":"L2","route":1}', delay=6)
+        esc_path, esc_marker = write_escalate_script(tmp, '{"status":"ok","tier":"L2","route":1}', delay=12)
         turn_path, turn_marker = write_turn_script(tmp, "")
 
         env = {"GENIE_ROUTE_EXT": cfg}
         start = time.time()
-        out = run_hook("幫我重構這個服務", env)
+        out = run_hook("幫我重構這個程式吧請幫忙看一下怎麼做比較好啊謝謝你", env)  # weak hit (one keyword, 25+ chars), or escalate never runs
         elapsed = time.time() - start
 
-        assert elapsed < 5, f"hook took {elapsed:.2f}s, should be < 5s (escalate timeout 4s)"
+        assert os.path.exists(esc_marker), "escalate script was not called: the timeout was never exercised"
+        assert elapsed >= 3.5, f"hook took {elapsed:.2f}s: escalate did not reach its timeout"
+        assert elapsed < 8, f"hook took {elapsed:.2f}s, should be < 8s (escalate timeout 4s)"
         # Should fall back to weak hit since escalate timed out
         assert "[genie route]" in out or "genie: intent=" in out, f"unexpected output: {out}"
-    print("OK  7: escalate 6s timeout -> hook returns in <5s")
+    print("OK  7: escalate sleeps 12s -> cut at the 4s timeout")
 
 
 def test_host_not_in_hosts():
@@ -367,7 +369,8 @@ def test_no_hit_still_escalates_and_clears_gate():
         out = run_hook("請幫我把整個部署流程重新設計成可以回滾的版本", {"GENIE_ROUTE_EXT": cfg})
         assert os.path.exists(esc_mark), "escalate not called on no-hit"
         assert "級別 L2" in out and "/wheel" in out, out
-        assert json.load(open(got))["fix"] is False, "turn_cmd not called with fix=false"
+        with open(got) as fh:
+            assert json.load(fh)["fix"] is False, "turn_cmd not called with fix=false"
 
 
 def test_broken_config_fails_open():

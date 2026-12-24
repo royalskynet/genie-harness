@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -212,8 +213,9 @@ class InstallerTest(unittest.TestCase):
             shlex.quote(sys.executable),
             shlex.quote(str(repo / "router" / script)),
         ))
-        if WINDOWS:  # Codex runs hooks through cmd.exe there
-            command = subprocess.list2cmdline([sys.executable, os.path.normpath(repo / "router" / script)])
+        if WINDOWS:  # Codex runs hooks through cmd.exe there: double quotes, also around & and the like
+            command = " ".join(a if re.fullmatch(r"[\w.:\\/-]+", a) else '"%s"' % a
+                               for a in (sys.executable, os.path.normpath(repo / "router" / script)))
         identity = {
             "event_name": event,
             "hooks": [{

@@ -10,6 +10,7 @@ for c in python3 python; do  # stock Windows has only `python`; its `python3` is
 done
 [ -n "$PY" ] || { echo "genie: Python 3 not found (tried python3, python)" >&2; exit 1; }
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS="" ;; esac
+if [ -n "$WINDOWS" ]; then export PYTHONUTF8=1; fi  # else Python prints paths in the ANSI code page and dies on what it cannot encode
 link_dir() {  # link_dir TARGET DEST. Git Bash copies on a plain `ln -s`: ask for a real symlink, else a junction
   if [ -z "$WINDOWS" ]; then ln -s "$1" "$2"; return; fi
   MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null && return 0
@@ -96,14 +97,15 @@ for d in "${SKILL_DIRS[@]}"; do
 done
 echo "skills linked -> $SKILLS"
 "$PY" - "$HERE" "$CODEX" <<'EOF'
-import hashlib, json, os, re, shlex, shutil, subprocess, sys
+import hashlib, json, os, re, shlex, shutil, sys
 here, codex = sys.argv[1], sys.argv[2]
 if os.name == "nt": here, codex = os.path.normpath(here), os.path.normpath(codex)  # Codex keys trust on the native path
 path, cfg = os.path.join(codex, "hooks.json"), os.path.join(codex, "config.toml")
 PY = shlex.quote(sys.executable)
 def _cmd(script):
-    if os.name == "nt":  # Codex runs hooks through cmd.exe there: single quotes are not quotes
-        return subprocess.list2cmdline([sys.executable, os.path.join(here, "router", script)])
+    if os.name == "nt":  # Codex runs hooks through cmd.exe there: double quotes only, also around & and the like
+        return " ".join(a if re.fullmatch(r"[\w.:\\/-]+", a) else '"%s"' % a
+                        for a in (sys.executable, os.path.join(here, "router", script)))
     return "%s %s" % (PY, shlex.quote(os.path.join(here, "router", script)))
 def _state_key(line):  # the key of a [hooks.state.<key>] header; Codex on Windows writes it single-quoted
     m = re.fullmatch(r"""\[hooks\.state\.(?:'([^']*)'|("(?:[^"\\]|\\.)*"))\]""", line.strip())

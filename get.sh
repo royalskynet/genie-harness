@@ -8,6 +8,7 @@ PY=python3
 for c in python3 python; do  # stock Windows has only `python`; its `python3` is a Store stub that exits non-zero
   if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then PY="$c"; break; fi
 done
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) export PYTHONUTF8=1 ;; esac  # paths come back through $(...) as UTF-8
 link_dir() {  # link_dir TARGET DEST. Git Bash copies on a plain `ln -s`: ask for a real symlink, else a junction
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) ln -s "$1" "$2"; return ;; esac
   MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null && return 0

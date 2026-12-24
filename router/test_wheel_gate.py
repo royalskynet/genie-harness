@@ -181,6 +181,40 @@ def main():
         res, _ = run(call("Write", {"file_path": new_file}), state, {"HOME": home})
         check("ds-claude installed still gates other new files", denied(res))
 
+        # ── o work order: only files directly inside a ticket, only while the o skill is installed ──
+        ticket = os.path.join(td, ".local", "share", "o", "tickets", "fix-x")
+        for name, path, skill, want in (
+                ("o ticket without the o skill must block", os.path.join(ticket, "verify.sh"), False, True),
+                ("o ticket with the o skill must not block", os.path.join(ticket, "verify.sh"), True, False),
+                ("a repo below an o ticket must block", os.path.join(ticket, "repo", "tool.py"), True, True),
+                ("o skill installed still gates other new files", new_file, True, True)):
+            if skill:
+                os.makedirs(os.path.join(home, ".claude", "skills", "o"), exist_ok=True)
+                open(os.path.join(home, ".claude", "skills", "o", "SKILL.md"), "w").close()
+            state = os.path.join(td, "s_o_" + name.replace(" ", "_"))
+            arm(state)
+            res, _ = run(call("Write", {"file_path": path}), state, {"HOME": home})
+            check(name, denied(res) == want)
+
+        # ── where a heredoc writes, when the path is in a variable or the heredoc sits inside another body ──
+        spaced = os.path.join(td, "Application Support").replace(os.sep, "/")
+        for name, cmd, want in (
+                ("variable that holds a new .md passes", 'S="%s/spec.md"\ncat > "$S" <<\'E\'\nx\nE' % spaced, False),
+                ("variable that holds a new .py blocks", 'S="%s/tool.py"\ncat > "$S" <<\'E\'\nx\nE' % spaced, True),
+                ("variable set twice blocks", 'S=a.md\nS=b.py\ncat > "$S" <<\'E\'\nx\nE', True),
+                ("variable from a command blocks", 'S=$(pick)\ncat > "$S" <<\'E\'\nx\nE', True),
+                ("heredoc quoted inside a notes body passes", "cat > n.md <<'E'\ncat > tool.py <<'P'\nx\nP\nE", False),
+                ("heredoc inside a body fed to bash blocks", "bash <<'E'\ncat > tool.py <<'P'\nx\nP\nE", True),
+                ("heredoc inside a body sent to a remote runner blocks", "m2run -s <<'E'\ncat > tool.py <<'P'\nx\nP\nE", True),
+                ("heredoc inside a body piped onward blocks", "cat <<'E' | m2run\ncat > tool.py <<'P'\nx\nP\nE", True),
+                ("runner after a cat on the same line blocks", "cat a.md && m2run <<'E'\ncat > tool.py <<'P'\nx\nP\nE", True),
+                ("heredoc quoted inside a body tee writes passes", "tee n.md <<'E'\ncat > tool.py <<'P'\nx\nP\nE", False),
+                ("new file after a notes body blocks", "cat > n.md <<'E'\nx\nE\ncat > tool.py <<'P'\nx\nP", True)):
+            state = os.path.join(td, "s_var_" + name.replace(" ", "_"))
+            arm(state)
+            res, _ = run(call("Bash", {"command": cmd}), state)
+            check(name, denied(res) == want)
+
         # ── the search itself clears the gate only when registry data has a valid hit ──
         lookup_home = os.path.join(td, "lookup-home")
         upstream = os.path.join(lookup_home, "dev", "wheel")
@@ -326,6 +360,9 @@ def main():
                 ("scratch scan passes", scan + "python3 %s.py" % tmp, False),
                 ("reading a file whose name starts like a mode passes",
                  scan.replace("open('x').read()", "Image.open('a.png').size + open(join(d, 'x.txt')).read()") + "python3 %s.py" % tmp, False),
+                ("scratch scan next to find -exec stat passes", scan + "python3 %s.py; find . -exec stat {} +" % tmp, False),
+                ("scratch script that calls exec() is a new file", scan.replace("print(", "exec(") + "python3 %s.py" % tmp, True),
+                ("scratch scan run by an absolute interpreter path passes", scan + "/usr/bin/python3 %s.py" % tmp, False),
                 ("scratch script left unrun is a new file", scan, True),
                 ("scratch script copied out is a new file", scan + "python3 %s.py && cp %s.py tool.py" % (tmp, tmp), True),
                 ("scratch script that writes is a new file", scan.replace("print(", "open('t.py','w').write(") + "python3 %s.py" % tmp, True),

@@ -93,6 +93,20 @@ def _blank_heredocs(cmd):
 # SQL rules need quoted text, so they used to read heredoc bodies too. A body that only becomes file text
 # is data; a body an interpreter reads is code, but `|` glued to a keyword there is a regex alternation.
 SQL_ALTERNATION = re.compile(r"\|(?=(?:TRUNCATE|DROP)\b)", re.IGNORECASE)
+# zsh glob alternation: the `|` in *.(js|sh) is not a pipe.
+GLOB_ALT_RE = re.compile(r"(?<=\*\.)\((?:[\w.*-]+\|)+[\w.*-]+\)")
+# Quoted text handed to a read-only search is a pattern. Not when a database client is in the same command.
+SEARCH_ARGS_RE = re.compile(r"((?:^|[;&|\n])\s*(?:[ef]?grep|rg)\b)((?:'[^'\n]*'|\"(?:[^\"$`\\\n]|\\[^\"\n])*\"|[^;&|\n'\"$`(){}<>\\])*)")
+DB_CLIENT_RE = re.compile(r"\b(?:mysql|mysqldump|psql|sqlite3?|mariadb|sqlcmd|pgcli|mycli|duckdb|clickhouse)\b", re.IGNORECASE)
+# `cat > file <<TAG`: the body becomes file text, so names in it are not arguments of that cat.
+CAT_SINK_RE = re.compile(r"(?:^|[;&|]\s*)cat\s*>>?\s*(?:\"[^\"`]*\"|'[^']*'|[^\s'\"|;&<>()`]+)\s*$")
+# Prints names only: one filter that keeps matching lines, then every value replaced.
+ENV_MASKED_RE = re.compile(r"(?:^|(?<=[;&\n]))\s*(?:env|printenv)\s*\|\s*grep\s+(?:-[iEwF]+\s+)*(?!\S*(?:KEY|TOKEN|SECRET|PASS))[\w-]+\s*\|\s*sed\s+s/=\.\*/=?\w*/[ \t]*(?=$|[;&|\n])", re.IGNORECASE)
+def _mask_search(cmd):
+    if DB_CLIENT_RE.search(cmd): return cmd
+    def repl(m):
+        return m.group(1) + re.sub(r"[|;&]", "_", m.group(2))
+    return SEARCH_ARGS_RE.sub(repl, cmd)
 CODE_FEED_RE = re.compile(r"\b(?:python[23]?|node|ruby|perl)\b[^|;&]*$")
 SINK_TO_FILE_RE = re.compile(r"^\s*(?:cat\s*>>?\s*|tee\s+(?:-a\s+)?)(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
 SINK_FILE_FIRST_RE = re.compile(r"^\s*>>?\s*(['\"]?)([^\s'\"|;&<>$`*?]+)\1\s*$")
@@ -162,7 +176,8 @@ def inspect_command(cmd, _depth=0):
         for inner in _wrapped_scripts(stripped): hits.extend(inspect_command(inner, _depth + 1))
     if any(h[0] == "deny" for h in hits): return [h for h in hits if h[0] == "deny"][:1]
     live = _blank_quotes(_blank_heredocs(stripped))  # prose-safe: literals become spaces
-    sql_live = re.sub(r"[\"']", "", _sql_text(stripped))  # literals rules need the statement text
+    live = GLOB_ALT_RE.sub(lambda m: m.group(0).replace("|", "_"), live)
+    sql_live = re.sub(r"[\"']", "", _sql_text(_mask_search(stripped)))  # literals rules need the statement text
     for name, rx, reason in BASH_DENY_C:
         hay = sql_live if name in LITERAL_RULES else live
         if rx.search(hay): hits.append(("deny", name, reason))
@@ -199,13 +214,43 @@ VAR_REF = GRX("var_ref")
 SECRET_NAME = GRX("secret_name", re.IGNORECASE)
 def _is_secret_path(tok):
     return bool(SECRET_FILE.search(tok.strip().strip("\"'")))
+def _split_cat_heredocs(cmd):
+    lines = cmd.split("\n")
+    outer, bodies, i = [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        m = HEREDOC_RE.search(line)
+        if not m or not CAT_SINK_RE.search(line[:m.start()]) or line[m.end():].strip():
+            outer.append(line)
+            i += 1
+            continue
+        tag, strip_tabs = m.group(3), m.group(1) == "-"
+        end = None
+        for j in range(i + 1, len(lines)):
+            if (lines[j].lstrip("\t") if strip_tabs else lines[j]) == tag:
+                end = j
+                break
+        if end is None:
+            outer.append(line)
+            i += 1
+            continue
+        outer.append(line)
+        bodies.append("\n".join(lines[i + 1:end]))
+        outer.append(lines[end])
+        i = end + 1
+    return "\n".join(outer), bodies
 def inspect_secret_readout(cmd):
     if not cmd or not isinstance(cmd, str): return []
-    live = _blank_quotes(_strip_comments(cmd))
+    outer, bodies = _split_cat_heredocs(cmd)
+    for body in bodies:
+        hits = inspect_secret_readout(body)
+        if hits: return hits
+    live = _blank_quotes(_strip_comments(outer))
     deny = [("deny", "secret-readout", SECRET_READOUT_REASON)]
     for m in READER_RE.finditer(live):
         if any(_is_secret_path(tok) for tok in m.group(1).split()): return deny
-    if any(ENV_DUMP_RE.fullmatch(seg) for seg in re.split(r"[|;&]", live)): return deny
+    env_live = ENV_MASKED_RE.sub("", live)
+    if any(ENV_DUMP_RE.fullmatch(seg) for seg in re.split(r"[|;&]", env_live)): return deny
     for m in re.finditer(r"(?<![\w.-])printenv\b([^|;&]*)", live):
         if any(SECRET_NAME.search(a) for a in m.group(1).split()): return deny
     for m in re.finditer(r"\b(?:echo|printf)\b([^|;&]*)", live):
@@ -262,7 +307,7 @@ def inspect_text(path, text):
         if line.startswith("+"):
             line = line[1:].strip()          # apply_patch diff body
         if not line or CONTENT_ALLOW.search(line): continue
-        if base.endswith((".py", ".rb", ".pl")): line = SQL_ALTERNATION.sub("_", line)
+        if base.endswith((".py", ".rb", ".pl", ".js", ".mjs", ".cjs", ".ts")): line = SQL_ALTERNATION.sub("_", line)
         for severity, name, reason in inspect_command(line):
             if name in CONTENT_RULE_NAMES:
                 hits.append((severity, "content:" + name, "This script would run: " + reason))

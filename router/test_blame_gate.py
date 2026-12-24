@@ -40,9 +40,10 @@ def run(payload):
                           text=True, cwd=tempfile.gettempdir())
 
 
-def blocked(p):
+def reminded(p):
     try:
-        return json.loads(p.stdout).get("decision") == "block"
+        out = json.loads(p.stdout)
+        return "decision" not in out and bool(out["hookSpecificOutput"]["additionalContext"])
     except ValueError:
         return False
 
@@ -50,7 +51,7 @@ def blocked(p):
 def main():
     fails = []
     for s in MUST_BLOCK:
-        if not blocked(run({"last_assistant_message": s})):
+        if not reminded(run({"last_assistant_message": s})):
             fails.append("NOT BLOCKED: %r" % s)
     for s in MUST_PASS:
         p = run({"last_assistant_message": s})
@@ -66,7 +67,7 @@ def main():
             fh.write(json.dumps({"type": "user", "message": {"content": "why did it fail?"}}) + "\n")
             fh.write(json.dumps({"type": "assistant", "message": {"content": [
                 {"type": "text", "text": MUST_BLOCK[3]}]}}) + "\n")
-        if not blocked(run({"transcript_path": path})):
+        if not reminded(run({"transcript_path": path})):
             fails.append("TRANSCRIPT FALLBACK NOT BLOCKED")
     for junk in ["", "not json", "{}", "[]", '{"transcript_path": "/nonexistent"}']:
         p = run(junk)
@@ -81,7 +82,7 @@ def main():
         for f in fails:
             print("  " + f)
         sys.exit(1)
-    print("PASS  %d must-block, %d must-pass, re-entry, transcript fallback, malformed, hook registered"
+    print("PASS  %d must-remind, %d must-pass, re-entry, transcript fallback, malformed, hook registered"
           % (len(MUST_BLOCK), len(MUST_PASS)))
 
 

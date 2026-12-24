@@ -181,15 +181,15 @@ def check_block_cases(tmp, fails):
         path = write_transcript(tmp, lines, "block%d.jsonl" % i)
         p = call(path)
         if p.returncode != 0:
-            fails.append("NOT BLOCKED (rc=%d): %s -> %r" % (p.returncode, label, p.stderr.strip()[:70]))
+            fails.append("NOT REMINDED (rc=%d): %s -> %r" % (p.returncode, label, p.stderr.strip()[:70]))
             continue
         try:
             out = json.loads(p.stdout)
         except Exception:
-            fails.append("NOT BLOCKED (unparseable output): %s -> %r" % (label, p.stdout[:80]))
+            fails.append("NOT REMINDED (unparseable output): %s -> %r" % (label, p.stdout[:80]))
             continue
-        if out.get("decision") != "block" or not out.get("reason"):
-            fails.append("NOT BLOCKED: %s -> %r" % (label, p.stdout[:90]))
+        if "decision" in out or not out.get("hookSpecificOutput", {}).get("additionalContext"):
+            fails.append("NOT REMINDED: %s -> %r" % (label, p.stdout[:90]))
 
 
 def check_pass_cases(tmp, fails):
@@ -249,7 +249,7 @@ def main():
         for f in fails:
             print("  " + f)
         sys.exit(1)
-    print("PASS  %d cases: %d must-block, %d must-pass, %d re-entry, %d malformed-input, "
+    print("PASS  %d cases: %d must-remind, %d must-pass, %d re-entry, %d malformed-input, "
           "hook registered" % (total, len(MUST_BLOCK), len(MUST_PASS),
                               len(REENTRY_VALUES), len(MALFORMED)))
 

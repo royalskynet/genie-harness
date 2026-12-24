@@ -43,7 +43,7 @@ class GateLoggingTest(unittest.TestCase):
         self.assertEqual(len(rows), len(before) + 1)
         row = rows[-1]
         self.assertEqual((row["gate"], row["result"], row.get("kind")), (gate, result, kind))
-        self.assertLessEqual(set(row), {"ts", "gate", "result", "kind", "session_id", "tool"})
+        self.assertLessEqual(set(row), {"ts", "gate", "result", "kind", "session_id", "tool", "mode"})
         self.assertNotIn("private-sample", json.dumps(row))
         return out
 
@@ -83,11 +83,11 @@ class GateLoggingTest(unittest.TestCase):
             {"type": "assistant", "message": {"content": [
                 {"type": "tool_use", "name": "Edit", "input": {"file_path": "/private-sample.py"}}]}},
         )))
-        self.assert_event("stop_gate", "done", {"transcript_path": str(self.transcript)}, "deny", "deny", "--only", "done")
+        self.assert_event("stop_gate", "done", {"transcript_path": str(self.transcript)}, "not_gated", "reminded", "--only", "done")
         self.assert_event("stop_gate", "done", {"transcript_path": str(self.transcript),
                                                 "session_id": "s1"}, "not_gated", "deferred", "--only", "done")
         self.assert_event("stop_gate", "blame", {
-            "last_assistant_message": "It failed because of a timeout. private-sample"}, "deny", "deny", "--only", "blame")
+            "last_assistant_message": "It failed because of a timeout. private-sample"}, "not_gated", "reminded", "--only", "blame")
         self.assert_event("stop_gate", "tone", {
             "session_id": "s1", "last_assistant_message":
             "這次改了設定檔，測試全部通過，下一步是合併分支。說白了，就是快取沒清。private-sample",
@@ -101,6 +101,7 @@ class GateLoggingTest(unittest.TestCase):
              "options": [{"label": "Yes"}, {"label": "No"}]},
         ]}}
         self.assert_event("decide_gate", "decide", ask, "deny", "lint")
+        self.assertEqual(self.rows()[-1]["mode"], "remind")
         ask["tool_input"]["questions"] = []
         self.assert_event("decide_gate", "decide", ask)
         failure = {"tool_name": "Bash", "tool_input": {"command": "npm run build"},
@@ -112,7 +113,7 @@ class GateLoggingTest(unittest.TestCase):
     def test_unwritable_log_preserves_gate_decision(self):
         self.log.mkdir()
         out = self.invoke("stop_gate", {"last_assistant_message": "It failed because of a timeout."}, "--only", "blame")
-        self.assertEqual(json.loads(out)["decision"], "block")
+        self.assertIn("alternative cause", json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
 
 if __name__ == "__main__":

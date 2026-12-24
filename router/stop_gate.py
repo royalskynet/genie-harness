@@ -230,8 +230,7 @@ def length_feedback(reply):
     return "Shorten the reply: " + ", ".join(over) + "." if over else None
 
 def write_done(data, reason):
-    if gate_common.defer_write(data.get("session_id"), "done_gate", reason): return "", "deferred"
-    return json.dumps(gate_common.stop_block_obj(reason)), "deny"
+    return gate_common.stop_answer(data.get("session_id"), "done_gate", reason)
 def eval_done(data):
     outcome, out = None, ""
     try:
@@ -251,10 +250,7 @@ def eval_blame(data):
         text = data.get("last_assistant_message")
         if text is None and data.get("transcript_path"): text = gate_common.last_assistant_text(data["transcript_path"])
         if blames(text):
-            if gate_common.defer_write(data.get("session_id"), "blame_gate", BLAME_REASON): outcome = "deferred"
-            else:
-                out = json.dumps(gate_common.stop_block_obj(BLAME_REASON))
-                outcome = "deny"
+            out, outcome = gate_common.stop_answer(data.get("session_id"), "blame_gate", BLAME_REASON)
     except Exception: outcome = "fail_open"
     finally: gate_common.gate_record("blame", "deny" if outcome == "deny" else "not_gated", kind=outcome)
     return out
@@ -285,7 +281,7 @@ def eval_claim(data):
             except Exception:
                 pass  # transcript or Git unavailable; keep any independent length finding
         reason = " ".join(filter(None, reasons))
-        if reason: return json.dumps(gate_common.stop_block_obj("Genie claim_gate: " + reason))
+        if reason: return gate_common.stop_answer(data.get("session_id"), "claim_gate", "Genie claim_gate: " + reason)[0]
     except Exception:
         pass  # fail open
     return ""
@@ -302,7 +298,9 @@ def main():
     chosen = (evals[only],) if only in evals else (eval_done, eval_blame, eval_tone, eval_claim)
     outs = [out for out in (fn(data) for fn in chosen) if out]
     if len(outs) > 1:
-        reasons = [json.loads(out).get("reason", "") for out in outs]
-        outs = [json.dumps(gate_common.stop_block_obj("\n".join(reasons)))]
+        docs = [json.loads(out) for out in outs]
+        text = "\n".join(d.get("reason") or d["hookSpecificOutput"]["additionalContext"] for d in docs)
+        blocks = any(d.get("decision") for d in docs)
+        outs = [json.dumps(gate_common.stop_block_obj(text) if blocks else gate_common.context_obj("Stop", text))]
     sys.stdout.write("".join(outs))
 if __name__ == "__main__": main()

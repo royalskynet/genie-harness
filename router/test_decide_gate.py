@@ -2,7 +2,7 @@
 """Self-check for the decide gate. Run: python3 router/test_decide_gate.py
 
 Same contract as the other gates: stdin -> stdout -> exit code, run as a
-subprocess. MUST_DENY are questions the gate exists to catch; MUST_PASS are the
+subprocess. MUST_REMIND are questions the gate exists to catch; MUST_PASS are the
 ones a user really has to see, and a gate that swallows them gets turned off.
 """
 import json
@@ -40,11 +40,11 @@ def log_lines():
         return [json.loads(l) for l in fh if l.strip()]
 
 
-MUST_DENY = [
+MUST_REMIND = [
     ("reversible, one recommended -> take it",
-     ask("Report format?", "Markdown (Recommended)", "PDF"), "Do it instead of asking"),
+     ask("Report format?", "Markdown (Recommended)", "PDF"), "do it instead of asking"),
     ("reversible, 建議 marker",
-     ask("報告格式？", "Markdown（建議）", "PDF"), "Do it instead of asking"),
+     ask("報告格式？", "Markdown（建議）", "PDF"), "do it instead of asking"),
     ("irreversible, no recommendation",
      ask("Force push to main?", "Yes", "No"), "no single option"),
     ("irreversible, recommendation without a reason",
@@ -69,17 +69,17 @@ MALFORMED = ["", "not json", "{}", "[]", '{"tool_name": "AskUserQuestion"}',
 
 def main():
     fails = []
-    for label, payload, needle in MUST_DENY:
+    for label, payload, needle in MUST_REMIND:
         before = len(log_lines())
         p = run(payload)
         try:
             out = json.loads(p.stdout)["hookSpecificOutput"]
-            reason = out["permissionDecisionReason"]
-            ok = out["permissionDecision"] == "deny" and needle in reason
+            reason = out["additionalContext"].partition("nothing was blocked. ")[2]
+            ok = "permissionDecision" not in out and needle in reason
         except (ValueError, KeyError, TypeError):
             ok, reason = False, ""
         if not ok:
-            fails.append("NOT DENIED: %s -> %r" % (label, p.stdout[:120]))
+            fails.append("NOT REMINDED: %s -> %r" % (label, p.stdout[:120]))
             continue
         if not reason.startswith("Genie decide_gate: "):
             fails.append("NO SOURCE PREFIX: %s -> %r" % (label, reason[:60]))
@@ -109,8 +109,8 @@ def main():
         for f in fails:
             print("  " + f)
         sys.exit(1)
-    print("PASS  %d cases: %d must-deny, %d must-pass, %d malformed, hook registered"
-          % (len(MUST_DENY) + len(MUST_PASS) + len(MALFORMED), len(MUST_DENY), len(MUST_PASS), len(MALFORMED)))
+    print("PASS  %d cases: %d must-remind, %d must-pass, %d malformed, hook registered"
+          % (len(MUST_REMIND) + len(MUST_PASS) + len(MALFORMED), len(MUST_REMIND), len(MUST_PASS), len(MALFORMED)))
 
 
 if __name__ == "__main__":

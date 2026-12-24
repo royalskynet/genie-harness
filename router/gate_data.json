@@ -12,11 +12,11 @@
   },
   "decide": {
     "irreversible": "delete|remove|drop\\s+table|wipe|overwrite|force|push|publish|deploy|release|go\\s+live|public|send|e-?mail|post\\b|merge|pull\\s+request|\\bPR\\b|pay|paid|subscri|purchase|buy|billing|credit\\s+card|sudo|system\\s+setting|reset\\s+--hard|rm\\s+-rf|irreversible|cannot\\s+be\\s+undone|rewrite\\s+history|credential|secret|刪除|刪掉|移除|清空|覆蓋|覆寫|推送|發布|公開|上線|部署|對外|寄出|發送|發訊息|合併|付費|訂閱|花錢|購買|信用卡|系統設定|不可逆|改規則|制度|憑證|金鑰",
-    "lint": "This one is irreversible, so asking is right, but %s. Ask again with exactly one option marked \"(Recommended)\" and its description saying why, plus what it does and whether it can be undone.",
-    "take": "You already picked \"%s\" as the recommended option, and this is reversible. Do it instead of asking. In your reply, say in one line which default you took and how to change it."
+    "lint": "This one is irreversible, so asking is right, but %s. Next time mark exactly one option \"(Recommended)\" with a description saying why, plus what it does and whether it can be undone.",
+    "take": "You already picked \"%s\" as the recommended option, and this is reversible. Next time do it instead of asking. In your reply, say in one line which default you took and how to change it."
   },
   "delegate": {
-    "template": "Genie delegate gate: the delegation prompt has no machine-checkable acceptance command. Add one fenced block whose exit code proves completion, then retry the same delegation. Shape:\n\nContext: <everything the agent needs, with absolute paths>\nDo: <the one change>\nAcceptance:\n```bash\npython3 -m pytest path/to/test.py -q\n```\nThe command must be able to fail; echo/true does not count."
+    "template": "Genie delegate gate: the delegation prompt has no machine-checkable acceptance command. It was sent as is. Give the agent one fenced block whose exit code proves completion, now if it is still running and in the next prompt otherwise. Shape:\n\nContext: <everything the agent needs, with absolute paths>\nDo: <the one change>\nAcceptance:\n```bash\npython3 -m pytest path/to/test.py -q\n```\nThe command must be able to fail; echo/true does not count."
   },
   "done": {
     "id_reason": "Your reply cites %s, which appears in no tool output or user message this session. An id can only be quoted, not derived. Run the command and quote what it returned, or remove the id. Saying plainly that something is unverified is fine.",
@@ -67,7 +67,7 @@
     ]
   },
   "wheel": {
-    "reason": "Genie wheel gate: this turn is about building, choosing, or installing, and no prior-art search has run yet. {lookup} Then retry the same action. If wheel has nothing to add, say so in one line and retry -- the gate opens after the second block.",
-    "reason_first": "Genie wheel gate: first new file in this session and no prior-art search has run yet. {lookup} Then retry the same action. If wheel has nothing to add, say so in one line and retry -- this blocks once."
+    "reason": "Genie wheel gate: this turn is about building, choosing, or installing, and no prior-art search has run yet. {lookup} If something fits, switch to it. If wheel has nothing to add, say so in one line and carry on.",
+    "reason_first": "Genie wheel gate: first new file in this session and no prior-art search has run yet. {lookup} If something fits, switch to it. If wheel has nothing to add, say so in one line and carry on."
   }
 }

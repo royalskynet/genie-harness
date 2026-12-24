@@ -209,8 +209,8 @@ def strings(value):
     elif isinstance(value, list):
         for v in value:
             yield from strings(v)
-def glog(result, session_id=None, tool=None):
-    try: gate_common.gate_record("wheel", result, session_id=session_id, tool=tool)
+def glog(result, session_id=None, tool=None, mode=None):
+    try: gate_common.gate_record("wheel", result, session_id=session_id, tool=tool, mode=mode)
     except Exception: pass
 def shell_tokens(command):
     """Split shell operators outside quotes; quoted spaces/|/;/newlines stay in one token."""
@@ -393,8 +393,8 @@ def hook(raw):
         if not fresh(seen_path(session_id)):
             glog("not_gated", session_id, tool_name)
             return ""  # cannot remember the block -> do not block
-        out = deny(REASON_FIRST.format(lookup=lookup_instruction()))
-        glog("deny", session_id, tool_name)
+        out = remind(REASON_FIRST.format(lookup=lookup_instruction()))
+        glog("deny", session_id, tool_name, mode="remind")
         return out
     if time.time() - mtime > STALE_SECONDS:
         clear_gate(session_id)
@@ -413,11 +413,11 @@ def hook(raw):
         glog("not_gated", session_id, tool_name)
         return ""  # cannot count denies -> do not deny
     mark_seen(session_id)
-    out = deny(REASON.format(lookup=lookup_instruction()))
-    glog("deny", session_id, tool_name)
+    out = remind(REASON.format(lookup=lookup_instruction())) if n == 1 else ""  # say it once; the count and the log go on
+    glog("deny", session_id, tool_name, mode="remind")
     return out
-def deny(reason):
-    return json.dumps(gate_common.pre_deny_obj(reason), ensure_ascii=False)
+def remind(reason):
+    return json.dumps(gate_common.pre_remind_obj(reason), ensure_ascii=False)
 def main():
     try: out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception as _error:

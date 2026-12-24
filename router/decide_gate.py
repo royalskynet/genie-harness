@@ -50,8 +50,8 @@ def main():
         if reason:
             kind = "lint" if lints else "take"
             log_deny(kind, questions)
-            json.dump(gate_common.pre_deny_obj(SOURCE + reason), sys.stdout)
+            json.dump(gate_common.pre_remind_obj(SOURCE + reason), sys.stdout)
             result = "deny"
     except Exception: kind = "fail_open"
-    finally: gate_common.gate_record("decide", result, kind=kind)
+    finally: gate_common.gate_record("decide", result, kind=kind, mode="remind" if result == "deny" else None)
 if __name__ == "__main__": main()

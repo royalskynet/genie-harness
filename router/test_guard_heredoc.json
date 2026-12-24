@@ -6,8 +6,7 @@
   "grep -n \"secret-readout\\|truncate-table\\|^def \" guard.py | cut -c1-200",
   "rg -n 'a|truncate-table|drop table' router/",
   "ls hooks/*.(js|mjs|py|sh)(N)",
-  "S=/tmp/spec.md\ncat > \"$S\" <<'EOF'\n- never print .env or a token\nEOF\ntool start --spec-file \"$S\"",
-  "sed -n 1,9p a.py; env | grep -i proxy | sed 's/=.*/=set/'"
+  "S=/tmp/spec.md\ncat > \"$S\" <<'EOF'\n- never print .env or a token\nEOF\ntool start --spec-file \"$S\""
  ],
  "must_pass_writes": [
   {"file_path": "rules.py", "content": "RULE = r\"DELETE|TRUNCATE\"\n"},
@@ -30,6 +29,7 @@
   "cat > n.md <<EOF\n$(cat .env )\nEOF",
   "env | sed 's/=.*/=set/'; env",
   "env | grep -i proxy",
+  "sed -n 1,9p a.py; env | grep -i proxy | sed 's/=.*/=set/'",
   "env | grep -v proxy | sed 's/=.*/=set/'",
   "env | grep -i token | sed 's/=.*/=set/'",
   "env | grep -i proxy | sed 's/x/=set/'",

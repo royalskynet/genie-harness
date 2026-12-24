@@ -282,7 +282,7 @@ def install_command(command):
         if exe == "go" and sub == "get" and _args_after_options(tokens[2:]): return True
     return False
 SCRATCH = re.compile(r"^(?:/private)?/tmp/[^\s'\"]+$")
-HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\t*\2(?=\n|$)", re.S)
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??\t*\2(?=\n|$)", re.S)
 DATA_SINK_RE = re.compile(r"(?:^|[;&|])\s*(?:cat|tee)\b[^|;&]*$")
 def _drop_data_heredocs(cmd):
     def repl(m):
@@ -294,7 +294,7 @@ def _drop_data_heredocs(cmd):
             return first
         return m.group(0)
     return HEREDOC_BODY.sub(repl, cmd)
-PATH_ASSIGN_RE = re.compile(r"(?:^|(?<=[;&\n]))\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)", re.M)
+PATH_ASSIGN_RE = re.compile(r"(?:^|(?<=[;&\n]))\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)(?=[\s;&|]|$)", re.M)
 PATH_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
 def _expand_path_vars(path, cmd):
     values, blocked = {}, set()
@@ -338,6 +338,7 @@ def is_new(path, cwd):
     if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path.replace(os.sep, "/")): return False  # patterns use "/"
     full = os.path.expanduser(path)
     if not os.path.isabs(full) and cwd: full = os.path.join(cwd, full)
+    full = os.path.normpath(full)
     if DS_CLAUDE_ORDER.search(full.replace(os.sep, "/")) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)): return False
     if O_ORDER.search(full.replace(os.sep, "/")) and os.path.exists(os.path.expanduser(O_SKILL)): return False
     return not os.path.exists(full)

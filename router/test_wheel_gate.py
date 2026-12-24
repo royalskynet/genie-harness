@@ -186,6 +186,8 @@ def main():
         for name, path, skill, want in (
                 ("o ticket without the o skill must block", os.path.join(ticket, "verify.sh"), False, True),
                 ("o ticket with the o skill must not block", os.path.join(ticket, "verify.sh"), True, False),
+                ("o ticket path with a ./ part must not block", os.path.join(ticket, ".", "verify.sh"), True, False),
+                ("o ticket path that climbs out must block", os.path.join(ticket, "..", "..", "x.py"), True, True),
                 ("a repo below an o ticket must block", os.path.join(ticket, "repo", "tool.py"), True, True),
                 ("o skill installed still gates other new files", new_file, True, True)):
             if skill:
@@ -202,6 +204,7 @@ def main():
                 ("variable that holds a new .md passes", 'S="%s/spec.md"\ncat > "$S" <<\'E\'\nx\nE' % spaced, False),
                 ("variable that holds a new .py blocks", 'S="%s/tool.py"\ncat > "$S" <<\'E\'\nx\nE' % spaced, True),
                 ("variable set twice blocks", 'S=a.md\nS=b.py\ncat > "$S" <<\'E\'\nx\nE', True),
+                ("suffix glued after a quoted variable blocks", 'S=n.md\nO="$S".py\ncat > "$O" <<\'E\'\nx\nE', True),
                 ("variable from a command blocks", 'S=$(pick)\ncat > "$S" <<\'E\'\nx\nE', True),
                 ("heredoc quoted inside a notes body passes", "cat > n.md <<'E'\ncat > tool.py <<'P'\nx\nP\nE", False),
                 ("heredoc inside a body fed to bash blocks", "bash <<'E'\ncat > tool.py <<'P'\nx\nP\nE", True),
@@ -209,6 +212,7 @@ def main():
                 ("heredoc inside a body piped onward blocks", "cat <<'E' | m2run\ncat > tool.py <<'P'\nx\nP\nE", True),
                 ("runner after a cat on the same line blocks", "cat a.md && m2run <<'E'\ncat > tool.py <<'P'\nx\nP\nE", True),
                 ("heredoc quoted inside a body tee writes passes", "tee n.md <<'E'\ncat > tool.py <<'P'\nx\nP\nE", False),
+                ("new file after an empty body with the same tag blocks", "cat > n.md <<'E'\nE\ncat > tool.py <<'E'\nx\nE", True),
                 ("new file after a notes body blocks", "cat > n.md <<'E'\nx\nE\ncat > tool.py <<'P'\nx\nP", True)):
             state = os.path.join(td, "s_var_" + name.replace(" ", "_"))
             arm(state)

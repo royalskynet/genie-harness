@@ -100,8 +100,6 @@ SEARCH_ARGS_RE = re.compile(r"((?:^|[;&|\n])\s*(?:[ef]?grep|rg)\b)((?:'[^'\n]*'|
 DB_CLIENT_RE = re.compile(r"\b(?:mysql|mysqldump|psql|sqlite3?|mariadb|sqlcmd|pgcli|mycli|duckdb|clickhouse)\b", re.IGNORECASE)
 # `cat > file <<TAG`: the body becomes file text, so names in it are not arguments of that cat.
 CAT_SINK_RE = re.compile(r"(?:^|[;&|]\s*)cat\s*>>?\s*(?:\"[^\"`]*\"|'[^']*'|[^\s'\"|;&<>()`]+)\s*$")
-# Prints names only: one filter that keeps matching lines, then every value replaced.
-ENV_MASKED_RE = re.compile(r"(?:^|(?<=[;&\n]))\s*(?:env|printenv)\s*\|\s*grep\s+(?:-[iEwF]+\s+)*(?!\S*(?:KEY|TOKEN|SECRET|PASS))[\w-]+\s*\|\s*sed\s+s/=\.\*/=?\w*/[ \t]*(?=$|[;&|\n])", re.IGNORECASE)
 def _mask_search(cmd):
     if DB_CLIENT_RE.search(cmd): return cmd
     def repl(m):
@@ -249,8 +247,7 @@ def inspect_secret_readout(cmd):
     deny = [("deny", "secret-readout", SECRET_READOUT_REASON)]
     for m in READER_RE.finditer(live):
         if any(_is_secret_path(tok) for tok in m.group(1).split()): return deny
-    env_live = ENV_MASKED_RE.sub("", live)
-    if any(ENV_DUMP_RE.fullmatch(seg) for seg in re.split(r"[|;&]", env_live)): return deny
+    if any(ENV_DUMP_RE.fullmatch(seg) for seg in re.split(r"[|;&]", live)): return deny
     for m in re.finditer(r"(?<![\w.-])printenv\b([^|;&]*)", live):
         if any(SECRET_NAME.search(a) for a in m.group(1).split()): return deny
     for m in re.finditer(r"\b(?:echo|printf)\b([^|;&]*)", live):

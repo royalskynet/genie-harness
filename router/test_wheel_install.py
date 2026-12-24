@@ -33,9 +33,10 @@ def test_named_package_install_blocks_once_with_lookup_command(tmp_path):
     out = run("npm install left-pad", tmp_path, env_extra=env)
     assert denied(out)
     reason = out["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "wheel_registry.py" in reason
+    assert "/wheel Quick" in reason
+    assert "[有效]" in reason
+    assert "wheel_registry.py" not in reason
     assert "retry the same action" in reason
-    assert shlex.quote(str(cli)) in reason
     assert not denied(run("npm install left-pad", tmp_path, env_extra=env))
 
 

@@ -29,14 +29,27 @@ open(os.path.join(_skill, "SKILL.md"), "w").close()
 open(os.path.join(_skill, "scripts", "wheel_registry.py"), "w").close()
 
 
+DEFAULT_HOME = tempfile.mkdtemp(prefix="genie-wheel-home-")
+
+
+def minimal_env(state_dir, env_extra=None):
+    extra = dict(env_extra or {})
+    home = str(extra.get("HOME") or DEFAULT_HOME)
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+           "LANG": os.environ.get("LANG", "C.UTF-8"),
+           "HOME": home,
+           "CLAUDE_CONFIG_DIR": os.path.join(home, ".claude"),
+           "CODEX_HOME": os.path.join(home, ".codex"),
+           "GENIE_STATE_DIR": state_dir,
+           "GENIE_PREFS": os.path.join(state_dir, "no-prefs.json"),  # defaults: research on
+           "GENIE_WHEEL_UPSTREAM": WHEEL_UP}
+    env.update(extra)
+    return env
+
+
 def run(payload, state_dir, env_extra=None):
     """-> (parsed stdout or None, exit code)."""
-    env = dict(os.environ, GENIE_STATE_DIR=state_dir,
-               GENIE_PREFS=os.path.join(state_dir, "no-prefs.json"),  # defaults: research on
-               GENIE_WHEEL_UPSTREAM=WHEEL_UP)
-    env.pop("GENIE_WHEEL_GATE", None)
-    env.pop("GENIE_WHEEL_FIRST", None)
-    env.update(env_extra or {})
+    env = minimal_env(state_dir, env_extra)
     p = subprocess.run([sys.executable, GATE], input=json.dumps(payload),
                        capture_output=True, text=True, env=env, timeout=20)
     out = p.stdout.strip()
@@ -79,7 +92,7 @@ def main():
         state = os.path.join(td, "s_unarmed_looked")
         run(call("Bash", {"command": "grep -iF x ~/.wheel/registry.tsv"}), state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("un-armed after a registry lookup must not block", not denied(res))
+        check("un-armed after reading registry.tsv directly must still block", denied(res))
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_first_off"),
                      {"GENIE_WHEEL_FIRST": "0"})
         check("GENIE_WHEEL_FIRST=0 turns off the un-armed block", not denied(res))
@@ -167,39 +180,100 @@ def main():
         res, _ = run(call("Write", {"file_path": new_file}), state, {"HOME": home})
         check("ds-claude installed still gates other new files", denied(res))
 
-        # ── the search itself clears the gate ──
+        # ── the search itself clears the gate only when registry data has a valid hit ──
         lookup_home = os.path.join(td, "lookup-home")
-        cli = os.path.join(lookup_home, "dev", "wheel", "skills", "wheel", "scripts", "wheel_registry.py")
+        upstream = os.path.join(lookup_home, "dev", "wheel")
+        cli = os.path.join(upstream, "skills", "wheel", "scripts", "wheel_registry.py")
         os.makedirs(os.path.dirname(cli))
         open(os.path.join(os.path.dirname(os.path.dirname(cli)), "SKILL.md"), "w").close()
-        lookup_env = {"HOME": lookup_home, "GENIE_WHEEL_UPSTREAM": ""}
-        state = os.path.join(td, "s_clear")
-        arm(state)
-        open(cli, "w").close()
-        res, _ = run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
-                     state, lookup_env)
-        check("registry lookup must not block", not denied(res))
-        res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("after the lookup the gate is open", not denied(res))
+        with open(cli, "w") as f:
+            f.write("import sys\n"
+                    "a = sys.argv[1:]\n"
+                    "kw = ' '.join(a[1:])\n"
+                    "if a[:1] == ['find'] and 'validcard' in kw: print('[有效] 2026-01-01 card')\n"
+                    "elif a[:1] == ['find'] and 'oldcard' in kw: print('[過期] 2020-01-01 card')\n"
+                    "elif a[:1] == ['find'] and 'boom' in kw: print('[有效] x'); sys.exit(1)\n"
+                    "elif a[:1] == ['find']: print('無舊卡')\n")
+        community = os.path.join(upstream, "scripts", "wheel_community.py")
+        os.makedirs(os.path.dirname(community), exist_ok=True)
+        open(community, "w").close()
+        lookup_reg = os.path.join(td, "lookup-registry.tsv")
+        with open(lookup_reg, "w") as f:
+            f.write("2026-01-01\t採用\tvalidcard\tfoo\t2099-01-01\n"
+                    "2020-01-01\t採用\toldcard\tfoo\t2020-02-01\n")
+        lookup_env = {"HOME": lookup_home, "GENIE_WHEEL_UPSTREAM": "", "WHEEL_REGISTRY": lookup_reg}
+        rpath = "~/dev/wheel/skills/wheel/scripts/wheel_registry.py"
 
+        def lookup_run(command, sid, env=None):
+            st = os.path.join(td, "s_" + sid)
+            use_env = env or lookup_env
+            guard_st = st + "-guard"
+            arm(guard_st)
+            guard_res, _ = run(call("Write", {"file_path": new_file}), guard_st, use_env)
+            check("lookup environment has an active gate before running a command", denied(guard_res))
+            arm(st)
+            run(call("Bash", {"command": command}), st, use_env)
+            res, _ = run(call("Write", {"file_path": new_file}), st, use_env)
+            return not denied(res)
+
+        check("registry find with [有效] clears the gate",
+              lookup_run("python3 %s find validcard" % rpath, "lookup_valid"))
         for i, path in enumerate(("$HOME/dev/wheel/skills/wheel/scripts/wheel_registry.py",
                                   '"${HOME}/dev/wheel/skills/wheel/scripts/wheel_registry.py"')):
-            state = os.path.join(td, "s_expanded_lookup_%d" % i)
-            arm(state)
-            run(call("Bash", {"command": "python3 " + path + " find x"}), state, lookup_env)
-            res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
-            check("lookup via " + path + " clears the gate", not denied(res))
+            check("find via " + path + " with [有效] clears the gate",
+                  lookup_run("python3 " + path + " find validcard", "expanded_valid_%d" % i))
+        check("find with [過期] must not clear the gate",
+              not lookup_run("python3 %s find oldcard" % rpath, "lookup_old"))
+        check("find with 無舊卡 must not clear the gate",
+              not lookup_run("python3 %s find nothinghere" % rpath, "lookup_none"))
+        check("find exiting nonzero must not clear the gate",
+              not lookup_run("python3 %s find boom" % rpath, "lookup_err"))
+        check("wheel_registry.py force status must not clear the gate",
+              not lookup_run("python3 %s force status" % rpath, "lookup_force"))
+        check("wheel_registry.py audit/check must not clear the gate",
+              not lookup_run("python3 %s audit" % rpath, "lookup_audit")
+              and not lookup_run("python3 %s check" % rpath, "lookup_check"))
+        check("direct registry.tsv read must not clear the gate",
+              not lookup_run("tail -5 ~/.wheel/registry.tsv", "lookup_tail")
+              and not lookup_run("grep -iF x .wheel/registry.tsv", "lookup_grep")
+              and not lookup_run("cat ~/.wheel/registry.tsv", "lookup_cat"))
+        check("echoing wheel_community.py must not clear the gate",
+              not lookup_run("echo %s" % community, "lookup_echo_comm")
+              and not lookup_run("echo python3 %s find validcard" % rpath, "lookup_echo_reg"))
+        check("nonexistent wheel_community.py must not clear the gate",
+              not lookup_run("python3 /tmp/nope/wheel_community.py x", "lookup_missing_comm"))
+        check("executing existing wheel_community.py clears the gate",
+              lookup_run("python3 %s 'sqlite lock'" % community, "lookup_comm"))
+        check("wheel_registry.py add (existing) clears the gate",
+              lookup_run("python3 %s add --quick 採用 p c 30" % rpath, "lookup_add"))
+        check("wheel_registry.py add with nonexistent path must not clear the gate",
+              not lookup_run("python3 /tmp/nope/wheel_registry.py add --quick x", "lookup_add_missing"))
+
+        # find reads registry data directly and never executes the named script
+        slow_up = os.path.join(td, "slow-wheel")
+        slow_cli = os.path.join(slow_up, "skills", "wheel", "scripts", "wheel_registry.py")
+        slow_marker = os.path.join(slow_up, "ran.marker")
+        os.makedirs(os.path.dirname(slow_cli))
+        open(os.path.join(os.path.dirname(os.path.dirname(slow_cli)), "SKILL.md"), "w").close()
+        with open(slow_cli, "w") as f:
+            f.write("import time\nopen(%r, 'w').write('ran')\ntime.sleep(5)\nprint('[有效] late')\n" % slow_marker)
+        t_start = __import__("time").time()
+        slow_cleared = lookup_run("python3 %s find validcard" % slow_cli, "lookup_slow",
+                                  {"GENIE_WHEEL_UPSTREAM": slow_up, "HOME": td, "WHEEL_REGISTRY": lookup_reg})
+        slow_elapsed = __import__("time").time() - t_start
+        check("find reads registry data, does not execute the wheel script",
+              slow_cleared and slow_elapsed < 2.0 and not os.path.exists(slow_marker))
 
         os.unlink(cli)
         state = os.path.join(td, "s_missing_lookup")
         arm(state)
-        run(call("Bash", {"command": "python3 ~/dev/wheel/skills/wheel/scripts/wheel_registry.py find x"}),
-            state, lookup_env)
+        run(call("Bash", {"command": "python3 %s find validcard" % rpath}), state, lookup_env)
         res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
         check("a missing registry script must not clear the gate", denied(res))
         reason = (res or {}).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
         check("without the CLI the deny message points to the wheel skill",
-              "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason)
+              "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason
+              and "[有效]" in reason)
 
         state = os.path.join(td, "s_skill")
         arm(state)
@@ -280,7 +354,7 @@ def main():
         check("flag older than 6h is stale", not denied(res))
 
         # ── fail open on garbage ──
-        env = dict(os.environ, GENIE_STATE_DIR=state)
+        env = minimal_env(state)
         p = subprocess.run([sys.executable, GATE], input="not json",
                            capture_output=True, text=True, env=env, timeout=20)
         check("unparseable stdin fails open", p.returncode == 0 and not p.stdout.strip())

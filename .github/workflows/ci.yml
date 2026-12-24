@@ -7,7 +7,18 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Windows runs the same suite under Git Bash: the hooks fail open, so an import
+    # that only breaks there (fcntl) would otherwise ship unnoticed.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"  # the tests read hook output as UTF-8; Windows defaults to the ANSI code page
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

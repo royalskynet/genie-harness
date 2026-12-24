@@ -4,6 +4,15 @@ REPO=royalskynet/genie-harness
 KEY=genie-harness@genie-harness
 PLUGINS="$HOME/.claude/plugins"
 TTY="${GENIE_TTY:-/dev/tty}"  # GENIE_TTY: tests feed answers from a file
+PY=python3
+for c in python3 python; do  # stock Windows has only `python`; its `python3` is a Store stub that exits non-zero
+  if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then PY="$c"; break; fi
+done
+link_dir() {  # link_dir TARGET DEST. Git Bash copies on a plain `ln -s`: ask for a real symlink, else a junction
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) ln -s "$1" "$2"; return ;; esac
+  MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null && return 0
+  cmd //c mklink //J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+}
 want=auto; full=0; yes=0
 revision=""; checksum=""; pinned=0
 while [ $# -gt 0 ]; do
@@ -38,7 +47,7 @@ pinned_install() {
     echo "genie: revision is not a commit" >&2; exit 1;
   }
   git -C "$staging/repo" -c tar.umask=0000 archive --format=tar "$revision" > "$staging/tree.tar"
-  actual=$(python3 - "$staging/tree.tar" <<'PYHASH'
+  actual=$("$PY" - "$staging/tree.tar" <<'PYHASH'
 import hashlib, sys
 h = hashlib.sha256()
 with open(sys.argv[1], 'rb') as stream:
@@ -87,13 +96,13 @@ ask() {
   [ "$2" = y ]
 }
 json_has() {  # json_has <file> <python expr on d>: exit 0 when the expression is truthy
-  [ -f "$1" ] && python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if ($2) else 1)" "$1"
+  [ -f "$1" ] && "$PY" -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if ($2) else 1)" "$1"
 }
 plugin_state() {
   local key="$1" mkt="${1#*@}"
   json_has "$PLUGINS/installed_plugins.json" "d.get('plugins',{}).get('$key')" || { echo missing; return; }
   claude plugin marketplace update "$mkt" >/dev/null 2>&1 || true
-  python3 - "$PLUGINS" "$key" <<'PY'
+  "$PY" - "$PLUGINS" "$key" <<'PY'
 import json, os, sys
 plugins, key = sys.argv[1], sys.argv[2]
 name, mkt = key.split("@", 1)
@@ -129,14 +138,14 @@ handle() {
       else say "$label update skipped"; fi ;;
   esac
 }
-genie_loc() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['genie-harness']['installLocation'])" "$PLUGINS/known_marketplaces.json"; }
+genie_loc() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['genie-harness']['installLocation'])" "$PLUGINS/known_marketplaces.json"; }
 claude_genie_install() {
   json_has "$PLUGINS/known_marketplaces.json" "'genie-harness' in d" || claude plugin marketplace add "$REPO"
   claude plugin install "$KEY"
   say "Genie installed for Claude Code. Restart Claude Code to load it."
 }
 claude_genie_update() {
-  python3 "$(genie_loc)/router/safe_update.py" "$KEY"
+  "$PY" "$(genie_loc)/router/safe_update.py" "$KEY"
   say "Genie updated for Claude Code. Restart Claude Code to load it."
 }
 do_claude_genie() {
@@ -182,7 +191,7 @@ own_wheel() { [ -e "$HOME/.claude/skills/wheel" ] || [ -e "$HOME/.claude/command
 wheel_install() {
   mkdir -p "$(dirname "$WHEEL_DIR")"
   git clone -q https://github.com/royalskynet/wheel-it "$WHEEL_DIR"
-  if has_claude && ! own_wheel; then mkdir -p "$HOME/.claude/skills" && ln -s "$WHEEL_DIR/skills/wheel" "$HOME/.claude/skills/wheel"; fi
+  if has_claude && ! own_wheel; then mkdir -p "$HOME/.claude/skills" && link_dir "$WHEEL_DIR/skills/wheel" "$HOME/.claude/skills/wheel"; fi
   say "wheel installed ($WHEEL_DIR)"
 }
 wheel_update() {
@@ -227,7 +236,7 @@ ponytail_install() {
   say "ponytail installed"
 }
 ponytail_update() {
-  python3 "$(genie_loc)/router/safe_update.py" ponytail@ponytail
+  "$PY" "$(genie_loc)/router/safe_update.py" ponytail@ponytail
   say "ponytail updated"
 }
 ponytail_state() {

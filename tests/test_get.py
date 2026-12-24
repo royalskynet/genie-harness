@@ -5,6 +5,7 @@ before updating installed ones, skipping what is already latest."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "genie-harness@genie-harness"
+WINDOWS = os.name == "nt"
+BASH = shutil.which("bash") or "bash"  # a bare "bash" resolves to the WSL launcher on Windows
+
+
+def link_python3(bin_dir):
+    """Put this interpreter on PATH as `python3`."""
+    shim = bin_dir / "python3"
+    if WINDOWS:  # a symlinked python.exe cannot find its runtime there: use a launcher script
+        shim.write_text('#!/bin/sh\nexec "%s" "$@"\n' % Path(sys.executable).as_posix(), encoding="utf-8")
+    else:
+        shim.symlink_to(sys.executable)
 
 
 class GetTest(unittest.TestCase):
@@ -35,7 +47,7 @@ class GetTest(unittest.TestCase):
             "import sys\n"
             f"open({str(self.calls)!r}, 'a').write('safe_update ' + ' '.join(sys.argv[1:]) + '\\n')\n",
             encoding="utf-8")
-        (self.bin / "python3").symlink_to(sys.executable)
+        link_python3(self.bin)
         # Fake git: clone makes a repo with the files get.sh uses; FAKE_BEHIND sets
         # how many commits a clone is behind its upstream.
         git = self.bin / "git"
@@ -70,11 +82,14 @@ class GetTest(unittest.TestCase):
     def run_get(self, *args, answers=None, behind=0):
         env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin", "FAKE_BEHIND": str(behind),
                "GENIE_TTY": "/nonexistent/tty"}
+        if WINDOWS:  # Git Bash's coreutils stand in for /usr/bin; ~ comes from USERPROFILE; Python needs SYSTEMROOT
+            env.update(PATH=os.pathsep.join((str(self.bin), str(Path(BASH).parent))), USERPROFILE=str(self.home),
+                       SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
         if answers is not None:
             tty = self.home / "answers"
             tty.write_text("".join(a + "\n" for a in answers), encoding="utf-8")
             env["GENIE_TTY"] = str(tty)
-        return subprocess.run(["bash", str(ROOT / "get.sh"), *args], env=env,
+        return subprocess.run([BASH, str(ROOT / "get.sh"), *args], env=env,
                               capture_output=True, text=True, timeout=30)
 
     def log(self, prefix=""):
@@ -91,7 +106,8 @@ class GetTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"claude plugin install {KEY}", self.log("claude"))
         self.assertTrue(self.cloned("royalskynet/wheel-it"))
-        self.assertTrue((self.home / ".claude" / "skills" / "wheel").is_symlink())
+        link = self.home / ".claude" / "skills" / "wheel"
+        self.assertTrue(link.is_symlink() or getattr(link, "is_junction", lambda: False)())
         self.assertFalse(self.cloned("royalskynet/fixindex"))
         self.assertIn("fixindex skipped", r.stdout)
         self.assertIn("claude plugin install ponytail@ponytail", self.log("claude"))
@@ -189,7 +205,7 @@ class PinnedGetTest(unittest.TestCase):
         self.home.mkdir()
         self.source = self.base / 'source'
         self.real_git = shutil.which('git')
-        self.env = dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null',
+        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PYTHONDONTWRITEBYTECODE='1', GIT_CONFIG_GLOBAL='/dev/null',
                         GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Test',
                         GIT_AUTHOR_EMAIL='test@example.invalid', GIT_COMMITTER_NAME='Test',
                         GIT_COMMITTER_EMAIL='test@example.invalid')
@@ -210,13 +226,13 @@ class PinnedGetTest(unittest.TestCase):
         self.bin = self.base / 'bin'
         self.bin.mkdir()
         # Keep the Git wrapper and installer on the test interpreter.
-        (self.bin / 'python3').symlink_to(sys.executable)
+        link_python3(self.bin)
         wrapper = self.bin / 'git'
         # Use positional argv, never eval or shell-interpolate fixture paths.
-        wrapper.write_text('#!/usr/bin/env python3\nimport os, sys\na=sys.argv[1:]\n'
+        wrapper.write_text('#!/usr/bin/env python3\nimport os, subprocess, sys\na=sys.argv[1:]\n'
                            "if a and a[0]=='clone':\n"
                            f"    a=[{str(self.source)!r} if x=='https://github.com/royalskynet/genie-harness' else x for x in a]\n"
-                           f'os.execv({self.real_git!r}, [{self.real_git!r}]+a)\n')
+                           f'sys.exit(subprocess.call([{self.real_git!r}]+a))\n')  # os.execv does not wait on Windows
         wrapper.chmod(0o755)
         self.env['PATH'] = str(self.bin) + os.pathsep + os.environ['PATH']
 
@@ -225,7 +241,7 @@ class PinnedGetTest(unittest.TestCase):
                                        env=self.env, text=True, stderr=subprocess.PIPE)
 
     def run_pinned(self, *args, revision=None, checksum=None):
-        return subprocess.run(['bash', str(ROOT / 'get.sh'), *args, '--revision',
+        return subprocess.run([BASH, str(ROOT / 'get.sh'), *args, '--revision',
                                revision or self.revision, '--sha256', checksum or self.checksum],
                               env=self.env, capture_output=True, text=True, timeout=30)
 
@@ -247,11 +263,11 @@ class PinnedGetTest(unittest.TestCase):
     def test_unsupported_claude_and_partial_options_touch_nothing(self):
         for args in (('claude',), (), ('codex', '--revision', 'main')):
             r = self.run_pinned(*args) if len(args) < 2 else subprocess.run(
-                ['bash', str(ROOT / 'get.sh'), *args], env=self.env, capture_output=True, text=True)
+                [BASH, str(ROOT / 'get.sh'), *args], env=self.env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertEqual(list(self.home.iterdir()), [])
         for args in (['--sha256', self.checksum], ['--revision', ''], ['--revision']):
-            r = subprocess.run(['bash', str(ROOT / 'get.sh'), 'codex', *args], env=self.env,
+            r = subprocess.run([BASH, str(ROOT / 'get.sh'), 'codex', *args], env=self.env,
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertEqual(list(self.home.iterdir()), [])

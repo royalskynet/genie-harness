@@ -4,12 +4,23 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODEX="${CODEX_HOME:-$HOME/.codex}"
 SKILLS="$HOME/.agents/skills"
 MARK="<!-- genie-harness -->"
+PY=""
+for c in python3 python; do  # stock Windows has only `python`; its `python3` is a Store stub that exits non-zero
+  if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then PY="$c"; break; fi
+done
+[ -n "$PY" ] || { echo "genie: Python 3 not found (tried python3, python)" >&2; exit 1; }
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS="" ;; esac
+link_dir() {  # link_dir TARGET DEST. Git Bash copies on a plain `ln -s`: ask for a real symlink, else a junction
+  if [ -z "$WINDOWS" ]; then ln -s "$1" "$2"; return; fi
+  MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null && return 0
+  cmd //c mklink //J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+}
 mkdir -p "$CODEX"
 printf '%s\n' installing > "$CODEX/.genie-install-revision"
 if grep -qsF genie_router.py "$CODEX/hooks.json"; then echo "genie-harness already installed -> refreshing (update mode)"; else echo "genie-harness not installed yet -> fresh install"; fi
-if python3 -c "import numpy" 2>/dev/null; then
-  [ -f "$HERE/router/model/vocab.json" ] || python3 "$HERE/router/setup_model.py"
-  python3 "$HERE/router/test_router.py" >/dev/null && echo "router self-check: PASS"
+if "$PY" -c "import numpy" 2>/dev/null; then
+  [ -f "$HERE/router/model/vocab.json" ] || "$PY" "$HERE/router/setup_model.py"
+  "$PY" "$HERE/router/test_router.py" >/dev/null && echo "router self-check: PASS"
 else
   echo "numpy not found: Genie still works, but intent routing uses keywords only." >&2
   echo "For better routing, install it for this Python with: python3 -m pip install --user numpy" >&2
@@ -70,27 +81,38 @@ for d in "${SKILL_DIRS[@]}"; do
     echo "skipping $name: upstream clone not found (set GENIE_WHEEL_UPSTREAM)" >&2
     continue
   fi
-  if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$d" ]; then
+  if [ -L "$dest" ] && { [ "$(readlink "$dest")" = "$d" ] || { [ -n "$WINDOWS" ] && [ "$dest" -ef "$d" ]; }; }; then
     continue
   elif [ -L "$dest" ]; then
     if [ ! -e "$d" ]; then
       echo "refusing to link $dest -> $d: target does not exist" >&2
       exit 1
     fi
-    ln -sfn "$d" "$dest"
+    if [ -n "$WINDOWS" ]; then rm -f "$dest" && link_dir "$d" "$dest"; else ln -sfn "$d" "$dest"; fi
   else
     if [ -e "$dest" ] || [ -L "$dest" ]; then mv "$dest" "$backup"; fi
-    ln -s "$d" "$dest"
+    link_dir "$d" "$dest"
   fi
 done
 echo "skills linked -> $SKILLS"
-python3 - "$HERE" "$CODEX" <<'EOF'
-import hashlib, json, os, re, shlex, shutil, sys
+"$PY" - "$HERE" "$CODEX" <<'EOF'
+import hashlib, json, os, re, shlex, shutil, subprocess, sys
 here, codex = sys.argv[1], sys.argv[2]
+if os.name == "nt": here, codex = os.path.normpath(here), os.path.normpath(codex)  # Codex keys trust on the native path
 path, cfg = os.path.join(codex, "hooks.json"), os.path.join(codex, "config.toml")
 PY = shlex.quote(sys.executable)
 def _cmd(script):
+    if os.name == "nt":  # Codex runs hooks through cmd.exe there: single quotes are not quotes
+        return subprocess.list2cmdline([sys.executable, os.path.join(here, "router", script)])
     return "%s %s" % (PY, shlex.quote(os.path.join(here, "router", script)))
+def _state_key(line):  # the key of a [hooks.state.<key>] header; Codex on Windows writes it single-quoted
+    m = re.fullmatch(r"""\[hooks\.state\.(?:'([^']*)'|("(?:[^"\\]|\\.)*"))\]""", line.strip())
+    if not m: return None
+    if m.group(1) is not None: return m.group(1)
+    try: return json.loads(m.group(2))
+    except ValueError: return None
+def _state_header(key):
+    return "[hooks.state.%s]" % ("'%s'" % key if "\\" in key and "'" not in key else json.dumps(key))
 EDIT_MATCHER = "Bash|Write|Edit|apply_patch|MultiEdit"
 HOOKS = [
     ("UserPromptSubmit", None, "genie_router.py", 5),
@@ -170,15 +192,14 @@ for _event, _matcher, _script, _timeout in HOOKS:
         ident["matcher"] = _m
     digest = "sha256:" + hashlib.sha256(
         json.dumps(ident, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    _sections.append(('[hooks.state.%s]' % json.dumps(
-        "%s:%s:%d:%d" % (path, _tkey, _idx, _hidx)), digest))
+    _sections.append(("%s:%s:%d:%d" % (path, _tkey, _idx, _hidx), digest))
 old = open(cfg, encoding="utf-8").read() if os.path.exists(cfg) else ""
 new_lines = list(old.splitlines())
 for key, digest in _sections:
-    try: start = next(i for i, line in enumerate(new_lines) if line.strip() == key)
+    try: start = next(i for i, line in enumerate(new_lines) if _state_key(line) == key)
     except StopIteration:
         new_lines.extend([""] if new_lines and new_lines[-1].strip() else [])
-        new_lines.extend([key, 'trusted_hash = "%s"' % digest])
+        new_lines.extend([_state_header(key), 'trusted_hash = "%s"' % digest])
     else:
         end = next((i for i in range(start + 1, len(new_lines))
                     if new_lines[i].lstrip().startswith("[")
@@ -211,8 +232,8 @@ if config_changed:
 else: print("hook trust already current")
 
 EOF
-python3 "$HERE/router/agents_block.py" "$A" "$HERE/AGENTS.md"
-PY="$(command -v python3)"
+"$PY" "$HERE/router/agents_block.py" "$A" "$HERE/AGENTS.md"
+PY="$(command -v "$PY")"
 _GUARD="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","guard_dangerous.py"))' "$HERE")"
 _ROUTER="$("$PY" -c 'import os,sys; print(os.path.join(sys.argv[1],"router","genie_router.py"))' "$HERE")"
 SMOKE_TMP="$(mktemp -d)"

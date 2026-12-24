@@ -1,0 +1,2 @@
+# Shell scripts and hook files must stay LF: a Windows clone with core.autocrlf=true breaks them otherwise.
+* text=auto eol=lf

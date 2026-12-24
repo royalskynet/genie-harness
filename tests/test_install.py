@@ -14,6 +14,18 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ("genie-execute", "genie-explain", "genie-humanizer", "wheel")
+WINDOWS = os.name == "nt"
+BASH = shutil.which("bash") or "bash"  # a bare "bash" resolves to the WSL launcher on Windows
+
+
+def is_link(path):
+    """A symlink, or on Windows the junction install.sh falls back to."""
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def state_header(key):
+    """How install.sh spells a [hooks.state.<key>] header (single-quoted for Windows paths)."""
+    return "[hooks.state.%s]" % ("'%s'" % key if "\\" in key and "'" not in key else json.dumps(key))
 
 
 class InstallerTest(unittest.TestCase):
@@ -25,15 +37,15 @@ class InstallerTest(unittest.TestCase):
         self.bin.mkdir()
         shim = self.bin / "python3"
         shim.write_text(
-            f"#!{sys.executable}\n"
-            "import os, sys\n"
+            f"#!{Path(sys.executable).as_posix()}\n"
+            "import os, subprocess, sys\n"
             "if sys.argv[1:3] == ['-c', 'import numpy']:\n"
             "    sys.exit(1 if os.getenv('GENIE_TEST_NO_NUMPY') else 0)\n"
             "if sys.argv[1:] and sys.argv[1].endswith('router/test_router.py'):\n"
             "    print('router self-check: PASS')\n"
             "    raise SystemExit(0)\n"
-            "os.execv(os.environ['GENIE_TEST_REAL_PYTHON'], "
-            "[os.environ['GENIE_TEST_REAL_PYTHON'], *sys.argv[1:]])\n",
+            "raise SystemExit(subprocess.call("  # os.execv does not wait for the child on Windows
+            "[os.environ['GENIE_TEST_REAL_PYTHON'], *sys.argv[1:]]))\n",
             encoding="utf-8",
         )
         shim.chmod(0o755)
@@ -57,9 +69,10 @@ class InstallerTest(unittest.TestCase):
         env = os.environ.copy()
         env.update({
             "HOME": str(home),
+            "USERPROFILE": str(home),  # Windows resolves ~ from USERPROFILE
             "CODEX_HOME": str(codex),
             "GENIE_TEST_REAL_PYTHON": sys.executable,
-            "PATH": f"{self.bin}:{env['PATH']}",
+            "PATH": f"{self.bin}{os.pathsep}{env['PATH']}",
             "GENIE_TTY": "/nonexistent/tty",
         })
         if no_numpy:
@@ -67,7 +80,7 @@ class InstallerTest(unittest.TestCase):
         else:
             env.pop("GENIE_TEST_NO_NUMPY", None)
         return subprocess.run(
-            ["bash", str(repo / script), *args],
+            [BASH, str(repo / script), *args],
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -199,6 +212,8 @@ class InstallerTest(unittest.TestCase):
             shlex.quote(sys.executable),
             shlex.quote(str(repo / "router" / script)),
         ))
+        if WINDOWS:  # Codex runs hooks through cmd.exe there
+            command = subprocess.list2cmdline([sys.executable, os.path.normpath(repo / "router" / script)])
         identity = {
             "event_name": event,
             "hooks": [{
@@ -225,8 +240,8 @@ class InstallerTest(unittest.TestCase):
         i, j, matcher = matches[0]
         self.assertEqual(matcher, "spawn_agent")
         config = (codex / "config.toml").read_text()
-        self.assertIn('[hooks.state.%s]\ntrusted_hash = "%s"' %
-                      (json.dumps(f"{hooks}:pre_tool_use:{i}:{j}"), digest), config)
+        self.assertIn('%s\ntrusted_hash = "%s"' %
+                      (state_header(f"{hooks}:pre_tool_use:{i}:{j}"), digest), config)
 
     def test_wheel_repoints_to_upstream_when_repo_has_no_skills_wheel(self):
         # The real repo dropped skills/wheel (cc6954a); a skills/* glob never saw
@@ -239,12 +254,13 @@ class InstallerTest(unittest.TestCase):
         skill_root = home / ".agents" / "skills"
         skill_root.mkdir(parents=True)
         codex.mkdir()
-        os.symlink(repo / "skills" / "wheel", skill_root / "wheel")  # dangling: the wheel clone is missing
+        os.symlink(repo / "skills" / "wheel", skill_root / "wheel",
+                   target_is_directory=True)  # dangling: the wheel clone is missing
 
         result = self.run_install(repo, home, codex)
 
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(os.readlink(skill_root / "wheel"), str(upstream))
+        self.assertTrue(os.path.samefile(skill_root / "wheel", upstream), os.readlink(skill_root / "wheel"))
         self.assertTrue((skill_root / "wheel" / "SKILL.md").exists())
 
     def test_smoke_tests_do_not_create_user_genie_state(self):
@@ -336,7 +352,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stdout)
         backup_skill = skill_root / "genie-explain.bak-genie"
         self.assertEqual((backup_skill / "user-file").read_text(), "keep me")
-        self.assertTrue((skill_root / "genie-explain").is_symlink())
+        self.assertTrue(is_link(skill_root / "genie-explain"))
 
         repo_moved = self.root / "moved checkout with spaces" / "genie-harness"
         repo_moved.parent.mkdir()
@@ -361,7 +377,7 @@ class InstallerTest(unittest.TestCase):
         self.assertIn(f'{codex / "hooks.json"}:user_prompt_submit:0:1', config)
         for name in SKILLS:
             link = skill_root / name
-            self.assertTrue(link.is_symlink(), name)
+            self.assertTrue(is_link(link), name)
             self.assertTrue(
                 os.path.realpath(link).startswith(os.path.realpath(repo_moved / "skills") + os.sep),
                 f"{name}: real={os.path.realpath(link)} link={os.readlink(link)} expected={repo_moved / 'skills'}",

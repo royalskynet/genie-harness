@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Real local Git repositories exercise rewritten-history updates safely."""
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash") or "bash"  # a bare "bash" resolves to the WSL launcher on Windows
 
 
 class UpdateTest(unittest.TestCase):
@@ -44,7 +46,7 @@ class UpdateTest(unittest.TestCase):
 
     def run_update(self):
         return subprocess.run(
-            ["bash", str(ROOT / "update.sh"), str(self.clone)],
+            [BASH, str(ROOT / "update.sh"), str(self.clone)],
             capture_output=True, text=True, timeout=30,
         )
 

@@ -15,8 +15,11 @@ def _run(payload, env):
     return json.loads(p.stdout) if p.stdout.strip() else None
 
 
-def _denied(out):
-    return bool(out) and out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+def _reminded(out):
+    """The gate fired: it spoke, and it did not block the call."""
+    said = (out or {}).get("hookSpecificOutput", {})
+    assert "permissionDecision" not in said, "a process gate must not block"
+    return "Reminder only" in said.get("additionalContext", "")
 
 
 def _env(tmp, registry=None, upstream=None):
@@ -44,13 +47,13 @@ def _arm(env, sid="s1"):
     (state / ("wheel-" + sid)).write_text("0")
 
 
-def _write_denied(env, tmp, sid="s1", cwd=None):
+def _write_reminded(env, tmp, sid="s1", cwd=None):
     target = tmp / "brand-new-file.py"
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Write",
                "tool_input": {"file_path": str(target)}, "session_id": sid}
     if cwd is not None:
         payload["cwd"] = str(cwd)
-    return _denied(_run(payload, env))
+    return _reminded(_run(payload, env))
 
 
 def _script(path, marker, body=""):
@@ -64,7 +67,7 @@ def _assert_gate_active(tmp, env, cwd=None, sid="armed-guard"):
                "tool_input": {"file_path": str(tmp / "guard-new-file.py")}, "session_id": sid}
     if cwd is not None:
         payload["cwd"] = str(cwd)
-    assert _denied(_run(payload, env)), "gate is not active in this environment"
+    assert _reminded(_run(payload, env)), "gate is not active in this environment"
 
 
 def _after_bash(tmp, env, cmd, cwd=None, sid="s1"):
@@ -74,7 +77,7 @@ def _after_bash(tmp, env, cmd, cwd=None, sid="s1"):
     if cwd is not None:
         payload["cwd"] = str(cwd)
     _run(payload, env)
-    return _write_denied(env, tmp, sid, cwd)
+    return _write_reminded(env, tmp, sid, cwd)
 
 
 def _registry(path, rows):

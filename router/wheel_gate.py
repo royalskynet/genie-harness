@@ -20,6 +20,8 @@ MAX_DENIES = 2
 DOC_SUFFIXES = (".md", ".txt", ".rst")
 DS_CLAUDE_SKILL = "~/.claude/skills/ds-claude/SKILL.md"
 DS_CLAUDE_ORDER = re.compile(r"(?:^|/)task/verify\.sh$")
+O_SKILL = "~/.claude/skills/o/SKILL.md"
+O_ORDER = re.compile(r"/\.local/share/o/tickets/[^/]+/[^/]+$")
 ADD_FILE = re.compile(r"^\*\*\* Add File: *(.+?) *$", re.M)
 HEREDOC = re.compile(r"<<-?\s*['\"]?\w")
 SEGMENT = re.compile(r";|&&|\|\||\$\(|`")
@@ -280,29 +282,65 @@ def install_command(command):
         if exe == "go" and sub == "get" and _args_after_options(tokens[2:]): return True
     return False
 SCRATCH = re.compile(r"^(?:/private)?/tmp/[^\s'\"]+$")
-HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\t*\2(?=\n|$)", re.S)
-WRITES = re.compile(r"(?:\.open\(\s*|\bopen\([^\n]*,\s*)(?:mode\s*=\s*)?['\"](?=[rbt]*[wax+])[rbtwax+]+['\"]|\.write(?:_text|_bytes|lines)?\(|(?:write|append)File|\b(?:shutil|subprocess|child_process|exec|eval)\b|\bos\.(?:system|popen|rename|replace|link|symlink)")
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??\t*\2(?=\n|$)", re.S)
+DATA_SINK_RE = re.compile(r"(?:^|[;&|])\s*(?:cat|tee)\b[^|;&]*$")
+def _drop_data_heredocs(cmd):
+    def repl(m):
+        line_start = m.string.rfind("\n", 0, m.start()) + 1
+        before = m.string[line_start:m.start()]
+        first = m.group(0).split("\n", 1)[0]
+        # Unknown programs may run the body; only cat/tee are known data sinks.
+        if DATA_SINK_RE.search(before) and not re.search(r"[|;&]", m.group(3)):
+            return first
+        return m.group(0)
+    return HEREDOC_BODY.sub(repl, cmd)
+PATH_ASSIGN_RE = re.compile(r"(?:^|(?<=[;&\n]))\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)(?=[\s;&|]|$)", re.M)
+PATH_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+def _expand_path_vars(path, cmd):
+    values, blocked = {}, set()
+    for m in PATH_ASSIGN_RE.finditer(cmd):
+        name, value = m.group(1), m.group(2)
+        if value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if "$(" in value or "`" in value or (name in values and values[name] != value):
+            blocked.add(name)
+            continue
+        values[name] = value
+    values = {n: v for n, v in values.items() if n not in blocked}
+    out = path
+    for _ in range(3):
+        def repl(m):
+            name = m.group(1) or m.group(2)
+            return values.get(name, m.group(0))
+        expanded = PATH_VAR_RE.sub(repl, out)
+        if expanded == out: break
+        out = expanded
+    return os.path.expandvars(out)
+WRITES = re.compile(r"(?:\.open\(\s*|\bopen\([^\n]*,\s*)(?:mode\s*=\s*)?['\"](?=[rbt]*[wax+])[rbtwax+]+['\"]|\.write(?:_text|_bytes|lines)?\(|(?:write|append)File|\b(?:shutil|subprocess|child_process|(?<!-)exec|eval)\b|\bos\.(?:system|popen|rename|replace|link|symlink)")
 def throwaway(path, cmd):
     # A read-only script written to /tmp and run by the same command is a question being asked, not a thing
     # being built. One that writes files, is copied out, or is left there unrun still counts as a new file.
     if not SCRATCH.match(path) or ".." in path or WRITES.search(cmd): return False
     shell = HEREDOC_BODY.sub(r"\3", cmd)
-    ran = re.search(r"(?:^|[;&|\n]\s*)(?:python3?|node|ruby|perl)(?:\s+-\S+)*\s+['\"]?%s(?=['\"\s;&|)]|$)" % re.escape(path), shell)
+    ran = re.search(r"(?:^|[;&|\n]\s*)(?:/[\w./-]+/)?(?:python3?|node|ruby|perl)(?:\s+-\S+)*\s+['\"]?%s(?=['\"\s;&|)]|$)" % re.escape(path), shell)
     kept = re.search(r"\b(?:cp|mv|ln|install|rsync|scp|ditto|tar|zip|launchctl|crontab)\b", shell)
     return bool(ran) and not kept
 def new_paths(tool_name, tool_input):
     if tool_name == "Write": return [str(tool_input.get("file_path") or "")]
     if tool_name == "Bash":
         cmd = str(tool_input.get("command") or "")
-        found = [p for line in cmd.splitlines() if HEREDOC.search(line) for seg in SEGMENT.split(line) if HEREDOC.search(seg) for p in REDIRECT.findall(seg)]
-        return [p for p in found if not throwaway(p, cmd)]
+        scan = _drop_data_heredocs(cmd)
+        found = [p for line in scan.splitlines() if HEREDOC.search(line) for seg in SEGMENT.split(line) if HEREDOC.search(seg) for p in REDIRECT.findall(seg)]
+        return [_expand_path_vars(p, cmd) for p in found if not throwaway(p, cmd)]
     if tool_name == "apply_patch" or tool_name.endswith("apply_patch"): return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []
 def is_new(path, cwd):
     if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path.replace(os.sep, "/")): return False  # patterns use "/"
     full = os.path.expanduser(path)
     if not os.path.isabs(full) and cwd: full = os.path.join(cwd, full)
+    full = os.path.normpath(full)
     if DS_CLAUDE_ORDER.search(full.replace(os.sep, "/")) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)): return False
+    if O_ORDER.search(full.replace(os.sep, "/")) and os.path.exists(os.path.expanduser(O_SKILL)): return False
     return not os.path.exists(full)
 def is_gated(tool_name, tool_input, cwd=""):
     if tool_name == "ExitPlanMode": return True

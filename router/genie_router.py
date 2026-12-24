@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -329,8 +330,11 @@ def _ext_argv(cmd):
     return cmd
 def _run_ext(cmd, payload, timeout):
     try:
-        p = subprocess.run(_ext_argv(cmd), input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", timeout=timeout)
-        return p.stdout.strip() if p.returncode == 0 else ""
+        # A file, not a pipe: on Windows run() waits after a timeout until every child of the script closes the pipe.
+        with tempfile.TemporaryFile("w+", encoding="utf-8") as out:
+            p = subprocess.run(_ext_argv(cmd), input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+            out.seek(0)
+            return out.read().strip() if p.returncode == 0 else ""
     except Exception as _error:
         _diagnostic('genie_router', '_run_ext', _error)
         return ""

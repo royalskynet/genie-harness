@@ -6,7 +6,15 @@ permissions:
   contents: read
 
 jobs:
+  # Branch protection requires a check named "test"; the matrix reports as "suite (<os>)".
   test:
+    needs: suite
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.suite.result }}" = success
+
+  suite:
     # Windows runs the same suite under Git Bash: the hooks fail open, so an import
     # that only breaks there (fcntl) would otherwise ship unnoticed.
     strategy:

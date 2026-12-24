@@ -299,10 +299,10 @@ def new_paths(tool_name, tool_input):
     if tool_name == "apply_patch" or tool_name.endswith("apply_patch"): return [p for s in strings(tool_input) for p in ADD_FILE.findall(s)]
     return []
 def is_new(path, cwd):
-    if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path): return False
+    if not path or path.lower().endswith(DOC_SUFFIXES) or TEST_PATH.search(path.replace(os.sep, "/")): return False  # patterns use "/"
     full = os.path.expanduser(path)
     if not os.path.isabs(full) and cwd: full = os.path.join(cwd, full)
-    if DS_CLAUDE_ORDER.search(full) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)): return False
+    if DS_CLAUDE_ORDER.search(full.replace(os.sep, "/")) and os.path.exists(os.path.expanduser(DS_CLAUDE_SKILL)): return False
     return not os.path.exists(full)
 def is_gated(tool_name, tool_input, cwd=""):
     if tool_name == "ExitPlanMode": return True

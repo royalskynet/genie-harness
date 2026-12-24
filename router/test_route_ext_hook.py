@@ -367,7 +367,8 @@ def test_no_hit_still_escalates_and_clears_gate():
         out = run_hook("請幫我把整個部署流程重新設計成可以回滾的版本", {"GENIE_ROUTE_EXT": cfg})
         assert os.path.exists(esc_mark), "escalate not called on no-hit"
         assert "級別 L2" in out and "/wheel" in out, out
-        assert json.load(open(got))["fix"] is False, "turn_cmd not called with fix=false"
+        with open(got) as fh:
+            assert json.load(fh)["fix"] is False, "turn_cmd not called with fix=false"
 
 
 def test_broken_config_fails_open():

@@ -247,6 +247,8 @@ def _notices(res):
     return lines
 USAGE = PREFS_DATA["usage"] % " | ".join("%s=%s" % (b, s) for b in BLOCKS for s in STATES)
 def main(argv):
+    try: sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to the ANSI code page
+    except Exception: pass
     args = list(argv[1:])
     p = default_path()
     if not args or args[0] in ("show", "list", "get"):

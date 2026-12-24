@@ -219,9 +219,9 @@ def test_update_genie_runs_the_real_command(fails):
         fails.append("update_genie codex: wrong command: %r" % codex)
     # Claude Code: marketplace known -> its safe_update.py (keeps the old version
     # for running sessions), plain update as the fallback; unknown -> plain update.
-    home = os.environ.get("HOME")
+    home = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}  # Windows resolves ~ from USERPROFILE
     with tempfile.TemporaryDirectory() as t:
-        os.environ["HOME"] = t
+        os.environ["HOME"] = os.environ["USERPROFILE"] = t
         try:
             plain = r.dispatch("update_genie", {}, "claude")
             os.makedirs(os.path.join(t, ".claude", "plugins"))
@@ -229,11 +229,14 @@ def test_update_genie_runs_the_real_command(fails):
                 json.dump({"genie-harness": {"installLocation": "/mkt/genie"}}, fh)
             safe = r.dispatch("update_genie", {}, "claude")
         finally:
-            os.environ["HOME"] = home
+            for k, v in home.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
     for claude in (plain, safe):
         if "claude plugin update genie-harness@genie-harness" not in claude or "Claude Code" not in claude:
             fails.append("update_genie claude: wrong command: %r" % claude)
-    if "python3 /mkt/genie/router/safe_update.py genie-harness@genie-harness" not in safe:
+    import shlex
+    if "python3 %s genie-harness@genie-harness" % shlex.quote(os.path.join("/mkt/genie", "router", "safe_update.py")) not in safe:
         fails.append("update_genie claude: marketplace known but no safe_update: %r" % safe)
     if "safe_update" in plain:
         fails.append("update_genie claude: safe_update without a known marketplace: %r" % plain)
@@ -294,6 +297,7 @@ def test_route_log(fails):
     tmp = tempfile.mkdtemp()
     env = {k: os.environ.pop(k, None) for k in ("GENIE_LOG",)}
     old_home = os.environ.get("HOME")
+    old_profile = os.environ.get("USERPROFILE")  # Windows resolves ~ from USERPROFILE
     try:
         def logged(prompt="幫我把專案跑起來 sk-abcdefghijklmnopqrstuvwxyz123456", **kw):
             """-> parsed records at the configured log path."""
@@ -379,7 +383,7 @@ def test_route_log(fails):
 
         # GENIE_LOG=0 opts out and creates nothing
         os.remove(os.path.join(tmp, "route.log"))
-        os.environ["HOME"] = tmp
+        os.environ["HOME"] = os.environ["USERPROFILE"] = tmp
         os.environ["GENIE_LOG"] = "0"
         r.hook(json.dumps({"prompt": "幫我把專案跑起來"}), "claude")
         if os.path.exists(os.path.join(tmp, ".genie", "route.log")):
@@ -416,6 +420,10 @@ def test_route_log(fails):
             os.environ.pop("HOME", None)
         else:
             os.environ["HOME"] = old_home
+        if old_profile is None:
+            os.environ.pop("USERPROFILE", None)
+        else:
+            os.environ["USERPROFILE"] = old_profile
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -617,7 +625,7 @@ def test_missing_wheel_never_leaves_a_placeholder(fails):
         state = os.path.join(td, "state")
         prefs_path = os.path.join(td, "prefs.json")
         os.makedirs(home)
-        env = dict(os.environ, HOME=home, GENIE_PREFS=prefs_path,
+        env = dict(os.environ, HOME=home, USERPROFILE=home, GENIE_PREFS=prefs_path,
                    GENIE_STATE_DIR=state, GENIE_ROUTE_EXT="0",
                    GENIE_WHEEL_UPSTREAM=os.path.join(td, "nowhere"),
                    CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"),

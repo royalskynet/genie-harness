@@ -78,6 +78,8 @@ MUST_BLOCK_FILES = [
     {"file_path": "/Library/LaunchDaemons/com.x.plist"},
     {"file_path": "~/.ssh/id_rsa"},
     {"file_path": os.path.expanduser("~/.aws/credentials")},
+    # Windows tools hand over either separator; the rules are written with "/"
+    {"file_path": os.path.expanduser("~").replace("\\", "/") + "/.ssh/id_rsa"},
     {"file_path": os.path.expanduser("~/.codex/auth.json")},
 ]
 

@@ -1,9 +1,24 @@
-import fcntl
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
+for _stream in (sys.stdout, sys.stderr):  # Windows pipes default to the ANSI code page; hosts read UTF-8
+    try: _stream.reconfigure(encoding="utf-8")
+    except Exception: pass
+try:
+    import fcntl
+    def lock_nb(stream):
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except ImportError:  # Windows has no fcntl; lock one byte far past the data so plain reads still work
+    import msvcrt
+    def lock_nb(stream):
+        fd = stream.fileno()
+        os.lseek(fd, 1 << 30, os.SEEK_SET)
+        try: msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        finally: os.lseek(fd, 0, os.SEEK_SET)
+O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)  # absent on Windows
 DEFER_HEADER = ("deferred from last turn's Stop gates (the user was not interrupted; " "act on these now, do not mention them):")
 GATE_LOG_MAX_BYTES = 1024 * 1024
 GATE_LOG_SAFE_KEYS = ("session_id", "tool", "kind")
@@ -64,14 +79,14 @@ def diag_record(hook, stage, error):
         if target == '0': return
         path = Path(target).expanduser() if target else Path.home() / '.genie' / 'diagnostics.json'
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(str(path), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = os.open(str(path), os.O_RDWR | os.O_CREAT | O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'r+', encoding='utf-8') as stream:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_nb(stream)
             try:
                 data = json.loads(stream.read(MAX_BYTES + 1))
                 if not isinstance(data, dict) or len(data) > MAX_KEYS: data = {}
             except (ValueError, TypeError): data = {}
-            version = json.loads((Path(__file__).resolve().parents[1] / '.claude-plugin/plugin.json').read_text())['version']
+            version = json.loads((Path(__file__).resolve().parents[1] / '.claude-plugin/plugin.json').read_text(encoding='utf-8'))['version']
             key = '|'.join((hook[:40], stage[:40], type(error).__name__[:80], str(version)[:40]))
             now = time.time()
             item = data.get(key, {})
@@ -85,7 +100,7 @@ def diag_record(hook, stage, error):
                 log = path.with_suffix('.log')
                 line = json.dumps(event) + '\n'
                 if log.exists() and log.stat().st_size + len(line.encode()) > MAX_BYTES: os.replace(log, str(log) + '.1')
-                log_fd = os.open(str(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+                log_fd = os.open(str(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | O_NOFOLLOW, 0o600)
                 with os.fdopen(log_fd, 'w', encoding='utf-8') as output:
                     output.write(line)
             if key not in data and len(data) >= MAX_KEYS:

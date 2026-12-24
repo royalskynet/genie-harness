@@ -321,9 +321,15 @@ def _owner_text(text):
         _diagnostic('genie_router', '_owner_text', _error)
         return text
 ALWAYS_FULL = ("risky_action", "risky_ordered", "degraded", "update_genie")  # safety and one-off orders are never shortened
+def _ext_argv(cmd):
+    cmd = list(cmd)
+    if os.name == "nt" and cmd and str(cmd[0]).lower().endswith(".sh"):  # Windows cannot exec a shebang script
+        sh = shutil.which("sh") or shutil.which("bash")
+        if sh: cmd.insert(0, sh)
+    return cmd
 def _run_ext(cmd, payload, timeout):
     try:
-        p = subprocess.run(cmd, input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(_ext_argv(cmd), input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", timeout=timeout)
         return p.stdout.strip() if p.returncode == 0 else ""
     except Exception as _error:
         _diagnostic('genie_router', '_run_ext', _error)

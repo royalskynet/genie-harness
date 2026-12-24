@@ -332,7 +332,7 @@ def test_fixindex_detected_suggested_and_used(fails):
             eq("OPTIONAL, not installed: fixindex" in ctx, True, "fixindex absent -> suggested", fails)
             res = prefs.resolve("x", data={}, persist=False)
             eq("fixindex" in gr.dispatch("fix_request", res), False, "absent -> not named", fails)
-            exe = os.path.join(td, "fixindex")
+            exe = os.path.join(td, "fixindex.cmd" if os.name == "nt" else "fixindex")  # Windows finds commands by extension
             with open(exe, "w") as fh:
                 fh.write("#!/bin/sh\n")
             os.chmod(exe, 0o755)
@@ -632,7 +632,7 @@ def test_codex_reports_change_back_to_default(fails):
         os.makedirs(home)
         env = dict(os.environ, GENIE_PREFS=path, GENIE_STATE_DIR=os.path.join(td, "state"),
                    GENIE_ROUTE_EXT="0", GENIE_WHEEL_UPSTREAM=os.path.join(td, "nowhere"),
-                   HOME=home, CODEX_HOME=os.path.join(home, ".codex"),
+                   HOME=home, USERPROFILE=home, CODEX_HOME=os.path.join(home, ".codex"),
                    CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"))
 
         def ctx(prompt):

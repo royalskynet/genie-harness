@@ -25,6 +25,7 @@ def _env(tmp, registry=None, upstream=None):
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "HOME": str(home),
+        "USERPROFILE": str(home),  # Windows resolves ~ from USERPROFILE
         "CLAUDE_CONFIG_DIR": str(home / ".claude"),
         "CODEX_HOME": str(home / ".codex"),
         "GENIE_STATE_DIR": str(tmp / "state"),

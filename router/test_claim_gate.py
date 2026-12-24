@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,7 +57,7 @@ class ClaimGateTests(unittest.TestCase):
                 "last_assistant_message": reply, **(payload or {})}
         # The registered command is the shared dispatcher; these cases isolate
         # claim's own opt-in rules through the dispatcher selector.
-        command = [os.environ.get("PYTHON", "python3"), str(ROOT / "router" / "stop_gate.py"), "--only", "claim"]
+        command = [os.environ.get("PYTHON", sys.executable), str(ROOT / "router" / "stop_gate.py"), "--only", "claim"]
         p = subprocess.run(command, input=json.dumps(data), env=env, cwd=ROOT,
                            capture_output=True, text=True, timeout=5)
         self.assertEqual((p.returncode, p.stderr), (0, ""))
@@ -98,7 +99,7 @@ class ClaimGateTests(unittest.TestCase):
 
     def test_slash_command_is_not_a_file_claim(self):
         self.assertEqual(self.run_hook("Use `/goal` to stay on track.", GENIE_CLAIM_GATE="1"), "")
-        path = str(self.repo / "missing")
+        path = (self.repo / "missing").as_posix()  # C:/... on Windows; replies quote paths with "/"
         self.assertIn(path, self.run_hook(f"Wrote {path}.", GENIE_CLAIM_GATE="1"))
         root_dir = "/" + self.repo.name + "-not-created"
         self.assertIn(root_dir, self.run_hook(f"Wrote `{root_dir}/`.",

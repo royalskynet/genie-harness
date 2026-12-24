@@ -20,37 +20,39 @@ def run(cmd, tmp_path, sid="install-test", env_extra=None):
     return json.loads(p.stdout) if p.stdout.strip() else None
 
 
-def denied(out):
-    return bool(out) and out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+def reminded(out):
+    out = (out or {}).get("hookSpecificOutput", {})
+    assert "permissionDecision" not in out, "a process gate must never decide"
+    return out.get("additionalContext", "").startswith("Reminder only")
 
 
-def test_named_package_install_blocks_once_with_lookup_command(tmp_path):
+def test_named_package_install_reminds_once_with_lookup_command(tmp_path):
     upstream = tmp_path / "wheel checkout"
     cli = upstream / "skills" / "wheel" / "scripts" / "wheel_registry.py"
     cli.parent.mkdir(parents=True)
     cli.touch()
     env = {"GENIE_WHEEL_UPSTREAM": str(upstream)}
     out = run("npm install left-pad", tmp_path, env_extra=env)
-    assert denied(out)
-    reason = out["hookSpecificOutput"]["permissionDecisionReason"]
+    assert reminded(out)
+    reason = out["hookSpecificOutput"]["additionalContext"]
     assert "/wheel Quick" in reason
     assert "[有效]" in reason
     assert "wheel_registry.py" not in reason
-    assert "retry the same action" in reason
-    assert not denied(run("npm install left-pad", tmp_path, env_extra=env))
+    assert "carry on" in reason
+    assert not reminded(run("npm install left-pad", tmp_path, env_extra=env))
 
 
-def test_other_package_managers_block(tmp_path):
+def test_other_package_managers_remind(tmp_path):
     for i, cmd in enumerate(["pip install requests", "brew install jq", "cargo add serde", "go get example.com/mod"]):
-        assert denied(run(cmd, tmp_path, "s%d" % i))
+        assert reminded(run(cmd, tmp_path, "s%d" % i))
 
 
 def test_npm_boolean_flags_do_not_consume_the_package(tmp_path):
     for flag in ("--save-dev", "--save-exact", "-D"):
-        assert denied(run("npm install %s left-pad" % flag, tmp_path, "named-" + flag))
-        assert not denied(run("npm install " + flag, tmp_path, "bare-" + flag))
+        assert reminded(run("npm install %s left-pad" % flag, tmp_path, "named-" + flag))
+        assert not reminded(run("npm install " + flag, tmp_path, "bare-" + flag))
 
 
 def test_bare_lockfile_and_echoed_installs_pass(tmp_path):
     for i, cmd in enumerate(["npm install", "npm ci", "pip install -r requirements.txt", "echo 'npm install left-pad'"]):
-        assert not denied(run(cmd, tmp_path, "ok%d" % i))
+        assert not reminded(run(cmd, tmp_path, "ok%d" % i))

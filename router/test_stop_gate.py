@@ -15,21 +15,21 @@ def run(script, data, *args, **env):
                               capture_output=True, text=True, env=e).stdout
 
 
-def test_single_block_passes_through_unchanged():
-    data = {"last_assistant_message": BLAME_TEXT}  # no session id -> blame_gate blocks
+def test_single_note_passes_through_unchanged():
+    data = {"last_assistant_message": BLAME_TEXT}  # no session id -> blame_gate answers at Stop
     assert run("stop_gate.py", data) == run("stop_gate.py", data, "--only", "blame") != ""
 
 
-def test_two_blocks_merge_into_one_json_in_gate_order():
+def test_two_notes_merge_into_one_json_in_gate_order():
     data = {"last_assistant_message": BLAME_TEXT}
     env = {"GENIE_REPLY_MAX_CHARS": "10"}
     out = json.loads(run("stop_gate.py", data, **env))
-    blame = json.loads(run("stop_gate.py", data, "--only", "blame", **env))["reason"]
-    claim = json.loads(run("stop_gate.py", data, "--only", "claim", **env))["reason"]
-    assert out == {"decision": "block", "reason": blame + "\n" + claim}
+    blame = json.loads(run("stop_gate.py", data, "--only", "blame", **env))["hookSpecificOutput"]["additionalContext"]
+    claim = json.loads(run("stop_gate.py", data, "--only", "claim", **env))["hookSpecificOutput"]["additionalContext"]
+    assert out == {"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": blame + "\n" + claim}}
 
 
 if __name__ == "__main__":
-    test_single_block_passes_through_unchanged()
-    test_two_blocks_merge_into_one_json_in_gate_order()
+    test_single_note_passes_through_unchanged()
+    test_two_notes_merge_into_one_json_in_gate_order()
     print("PASS stop dispatcher")

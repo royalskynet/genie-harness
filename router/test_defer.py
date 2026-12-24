@@ -6,7 +6,7 @@ park the note and the next UserPromptSubmit hands it to the model instead.
 Four things must hold, or the user is interrupted again or the note is lost:
   * done_gate / blame_gate with a session id: stdout empty, note on disk.
   * genie_router on the next prompt: note rides in additionalContext, file gone.
-  * no session id: the old block answer, unchanged.
+  * no session id: plain Stop context, never a block.
   * GENIE_DONE_GATE=block: the old block answer even with a session id.
 Run as subprocesses: the contract is stdin -> stdout -> files under GENIE_STATE_DIR.
 """
@@ -38,6 +38,14 @@ def unrun_edit_transcript(directory):
         fh.write(json.dumps({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Edit", "input": {"file_path": "app.py"}}]}}) + "\n")
     return path
+
+
+def reminded(p):
+    try:
+        out = json.loads(p.stdout)
+        return "decision" not in out and bool(out["hookSpecificOutput"]["additionalContext"])
+    except ValueError:
+        return False
 
 
 def blocked(p):
@@ -93,11 +101,11 @@ def main():
         if "deferred from last turn" in p.stdout:
             fails.append("note leaked across sessions")
 
-        # 5. no session id -> the old block answer.
-        if not blocked(run(DONE, {"transcript_path": tp}, env, "--only", "done")):
-            fails.append("done_gate without session id did not block")
-        if not blocked(run(BLAME, {"last_assistant_message": "The model is too weak."}, env, "--only", "blame")):
-            fails.append("blame_gate without session id did not block")
+        # 5. no session id -> plain Stop context, never a block.
+        if not reminded(run(DONE, {"transcript_path": tp}, env, "--only", "done")):
+            fails.append("done_gate without session id did not remind")
+        if not reminded(run(BLAME, {"last_assistant_message": "The model is too weak."}, env, "--only", "blame")):
+            fails.append("blame_gate without session id did not remind")
 
         # 6. GENIE_DONE_GATE=block restores blocking even with a session id.
         legacy = dict(env, GENIE_DONE_GATE="block")
@@ -110,7 +118,7 @@ def main():
             print("  " + f)
         return 1
     print("PASS  defer: 2 gates park, router drains once, no cross-session leak, "
-          "no-sid and GENIE_DONE_GATE=block still block")
+          "no-sid reminds, GENIE_DONE_GATE=block still blocks")
     return 0
 
 

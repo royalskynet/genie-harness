@@ -21,7 +21,7 @@ except ImportError:  # Windows has no fcntl; lock one byte far past the data so 
 O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)  # absent on Windows
 DEFER_HEADER = ("deferred from last turn's Stop gates (the user was not interrupted; " "act on these now, do not mention them):")
 GATE_LOG_MAX_BYTES = 1024 * 1024
-GATE_LOG_SAFE_KEYS = ("session_id", "tool", "kind")
+GATE_LOG_SAFE_KEYS = ("session_id", "tool", "kind", "mode")
 INTERVAL = 300
 MAX_BYTES = 32768
 MAX_KEYS = 48
@@ -144,5 +144,13 @@ def pre_deny_obj(reason):
     return hook_obj("PreToolUse", permissionDecision="deny", permissionDecisionReason=reason)
 def context_obj(event, text):
     return hook_obj(event, additionalContext=text)
+def pre_remind_obj(reason):
+    """Process gates (wheel, delegate, decide) advise; only guard_dangerous denies."""
+    return context_obj("PreToolUse", "Reminder only, nothing was blocked. " + reason)
 def stop_block_obj(reason):
     return {"decision": "block", "reason": reason}
+def stop_answer(session_id, source, reason):
+    """Park a Stop note for the next prompt. Without a session id it has no address, so it goes out as plain context."""
+    if defer_write(session_id, source, reason): return "", "deferred"
+    if legacy_block(): return json.dumps(stop_block_obj(reason)), "deny"
+    return json.dumps(context_obj("Stop", reason)), "reminded"

@@ -62,8 +62,10 @@ def call(tool, inp, sid="s1"):
             "tool_input": inp, "session_id": sid}
 
 
-def denied(res):
-    return bool(res) and res.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+def reminded(res):
+    out = (res or {}).get("hookSpecificOutput", {})
+    assert "permissionDecision" not in out, "a process gate must never decide"
+    return out.get("additionalContext", "").startswith("Reminder only")
 
 
 def arm(state_dir, sid="s1"):
@@ -88,21 +90,21 @@ def main():
         state = os.path.join(td, "s_unarmed")
         r1, rc = run(call("Write", {"file_path": new_file}), state)
         r2, _ = run(call("Write", {"file_path": new_file}), state)
-        check("un-armed: first new file blocks once", denied(r1) and rc == 0)
-        check("un-armed: second attempt passes", not denied(r2))
+        check("un-armed: first new file blocks once", reminded(r1) and rc == 0)
+        check("un-armed: second attempt passes", not reminded(r2))
         state = os.path.join(td, "s_unarmed_looked")
         run(call("Bash", {"command": "grep -iF x ~/.wheel/registry.tsv"}), state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("un-armed after reading registry.tsv directly must still block", denied(res))
+        check("un-armed after reading registry.tsv directly must still block", reminded(res))
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_first_off"),
                      {"GENIE_WHEEL_FIRST": "0"})
-        check("GENIE_WHEEL_FIRST=0 turns off the un-armed block", not denied(res))
+        check("GENIE_WHEEL_FIRST=0 turns off the un-armed block", not reminded(res))
         off = os.path.join(td, "prefs-off.json")
         with open(off, "w") as f:
             json.dump({"blocks": {"research": "off"}}, f)
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_research_off"),
                      {"GENIE_PREFS": off})
-        check("research=off turns off the un-armed block", not denied(res))
+        check("research=off turns off the un-armed block", not reminded(res))
         # research pinned off but handed to wheel (Genie's own skill) = wheel is on
         handed = os.path.join(td, "prefs-handed.json")
         with open(handed, "w") as f:
@@ -112,12 +114,12 @@ def main():
         open(skill, "w").close()
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_handed"),
                      {"GENIE_PREFS": handed, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "wheel-up")})
-        check("research handed to installed wheel keeps the un-armed block", denied(res))
+        check("research handed to installed wheel keeps the un-armed block", reminded(res))
         res, _ = run(call("Write", {"file_path": new_file}), os.path.join(td, "s_handed_gone"),
                      {"GENIE_PREFS": handed, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere")})
-        check("research handed to a missing wheel counts as off", not denied(res))
+        check("research handed to a missing wheel counts as off", not reminded(res))
         res, _ = run(call("ExitPlanMode", {"plan": "x"}), os.path.join(td, "s_unarmed_plan"))
-        check("un-armed ExitPlanMode must not block", not denied(res))
+        check("un-armed ExitPlanMode must not block", not reminded(res))
 
         # ── other ways to create a file (armed) ──
         def armed_denies(name, tool, inp, cwd=""):
@@ -126,7 +128,7 @@ def main():
             payload = call(tool, inp)
             payload["cwd"] = cwd
             res, _ = run(payload, st)
-            return denied(res)
+            return reminded(res)
         check("apply_patch Add File must block",
               armed_denies("ap_add", "apply_patch", {"command": "*** Begin Patch\n*** Add File: %s\n+x\n*** End Patch" % new_file}))
         check("apply_patch Update File must not block",
@@ -150,20 +152,20 @@ def main():
         state = os.path.join(td, "s_armed")
         arm(state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("armed + new file must block", denied(res))
+        check("armed + new file must block", reminded(res))
         arm(state + "2")
         res, _ = run(call("ExitPlanMode", {"plan": "do it"}), state + "2")
-        check("armed + ExitPlanMode must block", denied(res))
+        check("armed + ExitPlanMode must block", reminded(res))
 
         # ── MUST PASS: surgical and doc work ──
         state = os.path.join(td, "s_pass")
         arm(state)
         res, _ = run(call("Write", {"file_path": existing}), state)
-        check("existing file must not block", not denied(res))
+        check("existing file must not block", not reminded(res))
         res, _ = run(call("Edit", {"file_path": new_file}), state)
-        check("Edit must not block", not denied(res))
+        check("Edit must not block", not reminded(res))
         res, _ = run(call("Write", {"file_path": os.path.join(td, "notes.md")}), state)
-        check("new .md must not block", not denied(res))
+        check("new .md must not block", not reminded(res))
 
         # ── ds-claude work order: skipped only while ds-claude is installed ──
         order = os.path.join(td, "repo", "task", "verify.sh")
@@ -171,15 +173,15 @@ def main():
         state = os.path.join(td, "s_ds_absent")
         arm(state)
         res, _ = run(call("Write", {"file_path": order}), state, {"HOME": home})
-        check("task/verify.sh without ds-claude must block", denied(res))
+        check("task/verify.sh without ds-claude must block", reminded(res))
         os.makedirs(os.path.join(home, ".claude", "skills", "ds-claude"))
         open(os.path.join(home, ".claude", "skills", "ds-claude", "SKILL.md"), "w").close()
         state = os.path.join(td, "s_ds_present")
         arm(state)
         res, _ = run(call("Write", {"file_path": order}), state, {"HOME": home})
-        check("task/verify.sh with ds-claude must not block", not denied(res))
+        check("task/verify.sh with ds-claude must not block", not reminded(res))
         res, _ = run(call("Write", {"file_path": new_file}), state, {"HOME": home})
-        check("ds-claude installed still gates other new files", denied(res))
+        check("ds-claude installed still gates other new files", reminded(res))
 
         # ── o work order: only files directly inside a ticket, only while the o skill is installed ──
         ticket = os.path.join(td, ".local", "share", "o", "tickets", "fix-x")
@@ -196,7 +198,7 @@ def main():
             state = os.path.join(td, "s_o_" + name.replace(" ", "_"))
             arm(state)
             res, _ = run(call("Write", {"file_path": path}), state, {"HOME": home})
-            check(name, denied(res) == want)
+            check(name, reminded(res) == want)
 
         # ── where a heredoc writes, when the path is in a variable or the heredoc sits inside another body ──
         spaced = os.path.join(td, "Application Support").replace(os.sep, "/")
@@ -217,7 +219,7 @@ def main():
             state = os.path.join(td, "s_var_" + name.replace(" ", "_"))
             arm(state)
             res, _ = run(call("Bash", {"command": cmd}), state)
-            check(name, denied(res) == want)
+            check(name, reminded(res) == want)
 
         # ── the search itself clears the gate only when registry data has a valid hit ──
         lookup_home = os.path.join(td, "lookup-home")
@@ -249,11 +251,11 @@ def main():
             guard_st = st + "-guard"
             arm(guard_st)
             guard_res, _ = run(call("Write", {"file_path": new_file}), guard_st, use_env)
-            check("lookup environment has an active gate before running a command", denied(guard_res))
+            check("lookup environment has an active gate before running a command", reminded(guard_res))
             arm(st)
             run(call("Bash", {"command": command}), st, use_env)
             res, _ = run(call("Write", {"file_path": new_file}), st, use_env)
-            return not denied(res)
+            return not reminded(res)
 
         check("registry find with [有效] clears the gate",
               lookup_run("python3 %s find validcard" % rpath, "lookup_valid"))
@@ -308,8 +310,8 @@ def main():
         arm(state)
         run(call("Bash", {"command": "python3 %s find validcard" % rpath}), state, lookup_env)
         res, _ = run(call("Write", {"file_path": new_file}), state, lookup_env)
-        check("a missing registry script must not clear the gate", denied(res))
-        reason = (res or {}).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+        check("a missing registry script must not clear the gate", reminded(res))
+        reason = (res or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
         check("without the CLI the deny message points to the wheel skill",
               "Run the wheel skill (/wheel Quick)" in reason and "wheel_registry.py" not in reason
               and "[有效]" in reason)
@@ -318,23 +320,23 @@ def main():
         arm(state)
         run(call("Skill", {"skill": "wheel", "args": "Quick"}), state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("running the wheel skill clears the gate", not denied(res))
+        check("running the wheel skill clears the gate", not reminded(res))
 
         # A lookalike command must NOT count as having searched.
         state = os.path.join(td, "s_fake")
         arm(state)
         run(call("Bash", {"command": "echo I already know the wheel answer"}), state)
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("talking about wheel does not clear the gate", denied(res))
+        check("talking about wheel does not clear the gate", reminded(res))
 
-        # ── escape valve: blocks twice, third attempt goes through ──
+        # ── armed: reminds once, then stays quiet ──
         state = os.path.join(td, "s_valve")
         arm(state)
         r1, _ = run(call("Write", {"file_path": new_file}), state)
         r2, _ = run(call("Write", {"file_path": new_file}), state)
         r3, _ = run(call("Write", {"file_path": new_file}), state)
-        check("escape valve: deny, deny, then pass",
-              denied(r1) and denied(r2) and not denied(r3))
+        check("armed: remind once, then silent",
+              reminded(r1) and not reminded(r2) and not reminded(r3))
 
         # ── wheel absent: the whole gate is silent, even when armed ──
         state = os.path.join(td, "s_no_wheel")
@@ -355,7 +357,7 @@ def main():
         res, _ = run(payload, state,
                      {"HOME": absent_home, "GENIE_WHEEL_UPSTREAM": os.path.join(td, "nowhere"),
                       "CLAUDE_PLUGIN_ROOT": os.path.join(td, "plugin")})
-        check("Claude project-local wheel arms the gate", denied(res))
+        check("Claude project-local wheel arms the gate", reminded(res))
 
         # ── a read-only /tmp script run by the same command is a question, not a build ──
         tmp = "/tmp/genie-wheel-%d" % os.getpid()
@@ -378,14 +380,14 @@ def main():
             state = os.path.join(td, "s_scratch_" + name.replace(" ", "_").replace("/", "_"))
             arm(state)
             res, _ = run(call("Bash", {"command": cmd}), state)
-            check(name, denied(res) == want)
+            check(name, reminded(res) == want)
 
         # ── kill switch ──
         state = os.path.join(td, "s_off")
         arm(state)
         res, _ = run(call("Write", {"file_path": new_file}), state,
                      {"GENIE_WHEEL_GATE": "0"})
-        check("GENIE_WHEEL_GATE=0 disables the gate", not denied(res))
+        check("GENIE_WHEEL_GATE=0 disables the gate", not reminded(res))
 
         # ── stale flag (resumed session) ──
         state = os.path.join(td, "s_stale")
@@ -393,7 +395,7 @@ def main():
         path = wheel_gate.gate_path("s1")
         os.utime(path, (0, 0))
         res, _ = run(call("Write", {"file_path": new_file}), state)
-        check("flag older than 6h is stale", not denied(res))
+        check("flag older than 6h is stale", not reminded(res))
 
         # ── fail open on garbage ──
         env = minimal_env(state)

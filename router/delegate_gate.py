@@ -56,8 +56,8 @@ def has_acceptance(prompt):
 def count(path):
     try: return int(open(path).read().strip() or "0")
     except Exception: return 0
-def deny(reason):
-    return json.dumps(gate_common.pre_deny_obj(reason), ensure_ascii=False)
+def remind(reason):
+    return json.dumps(gate_common.pre_remind_obj(reason), ensure_ascii=False)
 def hook(raw):
     result = "not_gated"
     kind = session_id = tool = None
@@ -77,11 +77,12 @@ def hook(raw):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         open(path, "w").write(str(n))
         result = "deny"
-        return deny(TEMPLATE)
+        return remind(TEMPLATE) if n == 1 else ""  # say it once per session
     except Exception:
         kind = "fail_open"
         return ""
-    finally: gate_common.gate_record("delegate", result, session_id=session_id, tool=tool, kind=kind)
+    finally: gate_common.gate_record("delegate", result, session_id=session_id, tool=tool, kind=kind,
+                                     mode="remind" if result == "deny" else None)
 def main():
     out = hook(sys.stdin.buffer.read().decode("utf-8", "replace"))
     if out: sys.stdout.write(out)

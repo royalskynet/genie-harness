@@ -64,8 +64,8 @@ class ClaimGateTests(unittest.TestCase):
         if not p.stdout:
             return ""
         verdict = json.loads(p.stdout)
-        self.assertEqual(verdict["decision"], "block")
-        return verdict["reason"]
+        self.assertNotIn("decision", verdict)
+        return verdict["hookSpecificOutput"]["additionalContext"]
 
     def test_verified_references_pass(self):
         reply = f"見 [來源]({GOOD})。commit {self.sha[:12]}、beef1234；檔案 dir/file.py。"

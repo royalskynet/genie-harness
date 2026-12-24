@@ -67,7 +67,7 @@
     ]
   },
   "wheel": {
-    "reason": "Genie wheel gate: this turn is about building, choosing, or installing, and no prior-art search has run yet. {lookup} If something fits, switch to it. If wheel has nothing to add, say so in one line and carry on.",
-    "reason_first": "Genie wheel gate: first new file in this session and no prior-art search has run yet. {lookup} If something fits, switch to it. If wheel has nothing to add, say so in one line and carry on."
+    "reason": "Genie wheel gate: this turn is about building, choosing, or installing, and no prior-art search has run yet. {lookup} If something fits, tell the user first and let them choose. If wheel has nothing to add, say so in one line and carry on.",
+    "reason_first": "Genie wheel gate: first new file in this session and no prior-art search has run yet. {lookup} If something fits, tell the user first and let them choose. If wheel has nothing to add, say so in one line and carry on."
   }
 }

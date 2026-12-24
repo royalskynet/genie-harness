@@ -101,12 +101,11 @@ class ClarificationTest(unittest.TestCase):
                          [("spec_gap", "would_be_ambiguous")] * 2)
         self.assertTrue(all(set(row) == {"ts", "gate", "result", "kind"} for row in gaps))
 
-    def test_low_confidence_wheel_order_requires_build_or_selection_keyword(self):
+    def test_low_confidence_never_carries_an_order(self):
         for prompt in ("install the best package for this", "選哪個"):
             low = self.route(prompt, "execute_request", conf="low")
             self.assertIn("conf=low", low)
-            self.assertIn("DO: Run the wheel skill (/wheel) (Quick)", low)
-            self.assertNotIn("not an order", low)
+            self.assertNotIn("DO:", low)
         self.assertNotIn("DO:", self.route("有建議嗎", "build_request", conf="low"))
 
 

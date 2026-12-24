@@ -252,8 +252,6 @@ def wheel_ref(res, host, cwd=None):
         if not overlap.wheel_available(cwd=cwd, host=host): return ""
     except Exception: return ""
     return WHEEL_REF.get(host, WHEEL_REF["codex"])
-LOW_WHEEL_DO = ROUTE_DATA["low_wheel_do"]
-LOW_BUILD_WORDS = RRX("low_build_words")
 def advance_clarification(session_id, intent):
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))
     if not sid: return False
@@ -307,6 +305,22 @@ def dispatch(intent, res, host="codex", cwd=None):
     if res.get("level") in LOCAL_TOOL_LEVELS and intent in LOCAL_TOOL_INTENTS:
         line += LOCAL_TOOLS
     return line
+def _once(data, line, short, slot=""):
+    if data.get("_silent"): return line  # agent mail never shows the line, so it must not count as said
+    try:
+        import said
+        return line if said.first_time(data, line, slot) else short
+    except Exception as _error:
+        _diagnostic('genie_router', '_once', _error)
+        return line
+def _owner_text(text):
+    try:
+        import said
+        return said.owner_text(text)
+    except Exception as _error:
+        _diagnostic('genie_router', '_owner_text', _error)
+        return text
+ALWAYS_FULL = ("risky_action", "risky_ordered", "degraded", "update_genie")  # safety and one-off orders are never shortened
 def _run_ext(cmd, payload, timeout):
     try:
         p = subprocess.run(cmd, input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=timeout)
@@ -346,12 +360,13 @@ def route_ext(data, text, host, intent, conf):
             line = "[genie route] " + "｜".join(parts)
             if tier == "L2" and not (route and "wheel" in route["action"]):
                 line += "｜動手前先跑 `/wheel` 找最好解法"
-            if ask:
-                line += "｜有歧義且錯了要重來：先查檔確認，查不到再問使用者"
-            lines.append(line + "。照此路由直接執行，不再自行重判；與鐵則衝突以鐵則為準。")
+            if conf == "high":
+                line = _once(data, line + "。照此執行，不重判；鐵則優先。", "[genie route] 同前：" + (route["when"] if route else "級別 " + tier))
+                if ask: line += "｜有歧義且錯了要重來：先查檔確認，查不到再問使用者"
+                lines.append(line)
         if cfg.get("turn_cmd"):
             out = _run_ext(list(cfg["turn_cmd"]), {"prompt": text, "session_id": data.get("session_id", ""), "fix": fix}, 3)
-            if out: lines.append(out)
+            if out: lines.append(_once(data, out, ""))
     ext = {"len": len(text.strip()), "hit_kw": hit["kw"] if hit else None, "strong": bool(hit and strong), "esc": esc, "tier": tier, "route_when": route["when"] if route else None, "fix": fix, "shadow": shadow}
     return lines, ext
 def arm_wheel_gate(data, intent, order, ext_log, res, host):
@@ -379,6 +394,11 @@ def hook(raw, host="codex"):
     if not isinstance(text, str) or not text.strip(): return ""
     if NOT_USER_TURN.match(text): return ""
     secret_hit = any(p.search(text) for p in SECRET_SHAPES)
+    # Agent mail and Orca notices still arm the gates below; they just get no advice.
+    owner = _owner_text(text)
+    text = owner or text
+    if not owner: data = dict(data, _silent=True)
+    if NOT_USER_TURN.match(text): return ""
     intent, score, why = classify(text)
     conf = confidence(intent, score, why)
     if os.environ.get("GENIE_DEBUG"): sys.stderr.write("genie: %s score=%.2f conf=%s via=%s\n" % (intent, score, conf, why))
@@ -390,7 +410,7 @@ def hook(raw, host="codex"):
     lines = [] if abstain else ["genie: intent=%s conf=%s" % (intent, conf)]
     if secret_hit:
         lines.append( "SECRET: the user just pasted what looks like a credential. " "Do not repeat its value, do not write it into any file or commit. " "In one plain sentence, suggest keeping it in an environment variable or the macOS Keychain instead." )
-    long_session_reminder = _check_long_session(data)
+    long_session_reminder = _check_long_session(data) if owner else None
     if long_session_reminder: lines.append(long_session_reminder)
     ext_log = None
     if rx is not None:
@@ -401,31 +421,29 @@ def hook(raw, host="codex"):
             sys.stderr.write("genie-router: route_ext failed (%s)\n" % e)
     do_intent = "degraded" if degraded else intent
     if intent == "risky_action" and is_work_order(text): do_intent = "risky_ordered"
-    assumptions = intent == "continue" and was_ambiguous
+    assumptions = order and intent == "continue" and was_ambiguous
     try:
         sys.path.insert(0, HERE)
         import prefs
-        res = prefs.resolve(text)
+        res = prefs.resolve(text, persist=bool(owner))  # one-time notices wait for the owner
         confusion_words = INTENTS["intents"]["user_confused"].get("keywords", [])
         if intent == "user_confused" or any(re.search(kw, text.lower()) for kw in confusion_words):
             res["explain_level"] = True
         do_line = dispatch(do_intent, res, host, data.get("cwd")) if order else ""
-        if not order and conf == "low" and LOW_BUILD_WORDS.search(text):
-            ref = wheel_ref(res, host, data.get("cwd"))
-            if ref: do_line = LOW_WHEEL_DO % ref
+        if owner and do_line and do_intent not in ALWAYS_FULL: do_line = _once(data, do_line, "DO: same as before for this intent.", "do-" + do_intent)
         if assumptions: do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
         if do_line: lines.append(do_line)
         arm_wheel_gate(data, intent, order, ext_log, res, host)
-        due = host == "claude" and _prefs_refresh_due(data)
+        due = bool(owner) and host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)
         if due and not ctx.startswith("[genie prefs]"): ctx = "\n".join(c for c in (prefs.render_context(res, host, "static"), ctx) if c)
         if ctx: lines.append(ctx)
     except Exception as e:  # prefs broken: still route
         sys.stderr.write("genie-router: prefs unavailable (%s)\n" % e)
         if order: lines.append(dispatch(do_intent, {}, host, data.get("cwd")) + (" " + ASSUMPTIONS if assumptions else ""))
-        elif assumptions: lines.append("DO: " + ASSUMPTIONS)
     log_route(text, intent, score, why, conf, ext_log)
-    return "\n".join(lines)
+    if not owner: lines = [l for l in lines if l.startswith("SECRET:")]
+    return "\n".join(l for l in lines if l)
 def main():
     argv = sys.argv[1:]
     host = "codex"
@@ -434,7 +452,10 @@ def main():
     if not argv:
         raw = sys.stdin.buffer.read().decode("utf-8", "replace")
         ctx = hook(raw, host)
-        try: note = gate_common.defer_drain(json.loads(raw).get("session_id"))
+        try:
+            data = json.loads(raw)
+            # agent mail: the note waits for the owner's next message
+            note = gate_common.defer_drain(data.get("session_id")) if _owner_text(data.get("prompt") or "x") else ""
         except Exception as _error:
             _diagnostic('genie_router', 'main', _error)
             note = ""

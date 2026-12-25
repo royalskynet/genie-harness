@@ -234,6 +234,8 @@ def log_route(text, intent, score, via, conf, ext=None):
 SKILL_REF = ROUTE_DATA["skill_ref"]
 WHEEL_REF = ROUTE_DATA["wheel_ref"]
 ASSUMPTIONS = ROUTE_DATA["assumptions"]
+BRIEF = ROUTE_DATA["brief"]
+BRIEF_SKIP = tuple(ROUTE_DATA["brief_skip"])
 DO = ROUTE_DATA["do"]
 WHEEL_INTENTS = tuple(ROUTE_DATA["wheel_intents"])
 LOCAL_TOOL_INTENTS = tuple(ROUTE_DATA["local_tool_intents"])
@@ -394,6 +396,11 @@ def is_work_order(text):
     prose = SECRET_RUN.sub("", text or "")
     lines = [l for l in prose.splitlines() if l.strip()]
     return len(lines) >= WORK_ORDER_LINES or len(prose) > WORK_ORDER_CHARS
+def brief_line(data, text, intent):
+    """How to turn a loose request into a full prompt. The model picks the shape: keywords picked wrong ones on real messages."""
+    if data.get("_silent") or intent in BRIEF_SKIP or is_work_order(text): return ""
+    if not data.get("session_id") or not data.get("transcript_path"): return ""  # cannot remember it was said: would repeat every turn
+    return _once(data, BRIEF, "")
 def hook(raw, host="codex"):
     try: data = json.loads(raw)
     except Exception as _error:
@@ -451,6 +458,7 @@ def hook(raw, host="codex"):
     except Exception as e:  # prefs broken: still route
         sys.stderr.write("genie-router: prefs unavailable (%s)\n" % e)
         if order: lines.append(dispatch(do_intent, {}, host, data.get("cwd")) + (" " + ASSUMPTIONS if assumptions else ""))
+    lines.append(brief_line(data, text, intent))
     log_route(text, intent, score, why, conf, ext_log)
     if not owner: lines = [l for l in lines if l.startswith("SECRET:")]
     return "\n".join(l for l in lines if l)

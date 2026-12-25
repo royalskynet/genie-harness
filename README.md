@@ -102,6 +102,8 @@ Genie 先在本地判斷你這句話是什麼意圖，再用一行 `DO:` 告訴�
 | 目標還不清楚（`ambiguous_request`） | 問一題選擇題 |
 | 在回你上一則（`continue`） | 接著做，不再問 |
 | 要更新 Genie 本身（`update_genie`） | 自己跑這台機器的更新指令，跑完提醒重開 |
+
+話說得很短也可以。Genie 會用 `BRIEF:` 請模型先把它翻成完整提示詞（目標、素材、成品、上限、不准動的部分、怎麼驗收）再動手，例如「頭髮改長就過」＝只改頭髮，其他都不變。想拿提示詞去別的地方用，就說「幫我寫成提示詞」。
 | 判斷不出來（`unsure`） | 不硬猜，模型自己讀訊息決定 |
 
 為什麼要路由：你不會打 `$wheel`，也不知道有這些 skill。只靠 skill 說明讓模型自己想起來，公開實測約五成會觸發。無頭 Claude Code 實測，DO 行寫成「第一個動作必須是」之後，要做東西的請求 7/7 次先跑 wheel（樣本小，不是 benchmark）。
@@ -391,6 +393,8 @@ Genie classifies your message locally, then tells the model what to do in one `D
 | Goal still unclear (`ambiguous_request`) | Ask one pick-list question |
 | Replying to the last message (`continue`) | Carry on, don't re-ask |
 | Updating Genie itself (`update_genie`) | Runs this host's update command, then reminds you to restart |
+
+Short messages are fine. A `BRIEF:` note asks the model to turn them into a complete prompt first (goal, material, deliverable, limits, what stays unchanged, how to check). To take the prompt elsewhere, say "write this as a prompt".
 | Router can't tell (`unsure`) | No guessing; the model reads the message and decides |
 
 Why a router: you won't type `$wheel` and don't know the skills exist. Relying on skill descriptions alone activates them about half the time in public measurements. In headless Claude Code runs, once the DO line said "FIRST action ... MUST", build requests ran wheel first 7/7 times (small sample, not a benchmark).

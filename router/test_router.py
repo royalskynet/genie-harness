@@ -488,6 +488,30 @@ def test_confusion_loads_beginner_register(fails):
         fails.append("plain turn: default beginner register was not silent: %r" % plain)
 
 
+def test_brief_is_said_once(fails):
+    """The prompt-shape table reaches loose requests once per session (again after
+    a compact), and never rides along with a stop-and-confirm or a full order."""
+    saved = os.environ.get("GENIE_STATE_DIR")
+    with tempfile.TemporaryDirectory() as d:
+        os.environ["GENIE_STATE_DIR"] = d
+        try:
+            log = os.path.join(d, "t.jsonl")
+            open(log, "w").close()
+            def has(prompt, sid="s1", **extra):
+                data = dict({"prompt": prompt, "session_id": sid, "transcript_path": log}, **extra)
+                return "BRIEF (" in r.hook(json.dumps(data), "claude")
+            for quiet in ("好", "git push --force 到 main", "看不懂", "把標題改掉\n" * 6):
+                if has(quiet): fails.append("brief: sent with %r" % quiet[:20])
+            if not has("妹子改成長髮就過"): fails.append("brief: missing on a loose request")
+            if has("再調一輪"): fails.append("brief: repeated in the same session")
+            if not has("再調一輪", sid="s2"): fails.append("brief: missing in a new session")
+            with open(log, "a") as fh: fh.write('{"subtype":"compact_boundary"}\n')
+            if not has("再調一輪"): fails.append("brief: not resent after a compact")
+            if has("再調一輪", sid="s3", transcript_path=""): fails.append("brief: sent where repeats cannot be tracked")
+        finally:
+            if saved is None: os.environ.pop("GENIE_STATE_DIR", None)
+            else: os.environ["GENIE_STATE_DIR"] = saved
+
 def test_low_conf_gives_no_order(fails):
     """conf=low keeps the tag as a hint but drops the DO line: an order built on
     a guess makes the host model run skills the user never asked for."""
@@ -1013,6 +1037,7 @@ def main():
     test_claude_static_once(fails)
     test_long_regex_hit_is_a_guess(fails)
     test_risky_in_work_order_does_not_reask(fails)
+    test_brief_is_said_once(fails)
     test_machine_turns_are_not_classified(fails)
     test_bad_envelope_is_not_a_prompt(fails)
     test_hook_stdin_is_utf8(fails)

@@ -12,7 +12,8 @@ CASES = [
     ("健檢開場載入，走按需調用最瘦身極致", "design"), ("參考成熟設計來優化", "design"),
     ("同類龍頭大概多少行", "research"), ("所以派工其他模型本來就是失敗率很高的？", "research"),
     ("/wheel 這個", "decide"),
-    ("依建議", ""), ("全部擇優merge", ""), ("commit push", ""), ("修好了嗎", ""), ("/wheel off", ""),
+    ("依建議", ""), ("全部擇優merge", ""), ("commit push", ""), ("修好了嗎", ""), ("修復好了嗎？", ""), ("修好了嗎？只要回我目前進度。", ""), ("Is the login bug fixed yet?", ""),
+    ("合併優化分支", ""), ("commit 優化改動", ""), ("commit 後 fix 剩下的", "fix"), ("如果還沒修好，請修復", "fix"), ("/wheel off", ""),
     ("決定那些部分都刪除", ""), ("看一下 `fix all` 這個字串", ""), ("打開 src/fix.py", ""),
 ]
 def main():
@@ -28,5 +29,7 @@ def main():
     assert "WHEEL (auto" not in say("commit push")
     g.wheel_ref = lambda res, host, cwd=None: ""
     assert "WHEEL (auto" not in say("解決遇到的問題"), "no wheel installed: no line"
+    g.wheel_ref = lambda res, host, cwd=None: "other-tool"
+    assert g.wheel_line({}, "fix all", "", {"handed_off": {"research": "other-tool"}}, "claude") == ""
     print("PASS  wheel_auto: %d messages, once-per-session rule, no wheel" % len(CASES))
 if __name__ == "__main__": main()

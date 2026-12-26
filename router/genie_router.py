@@ -412,7 +412,7 @@ def wheel_mode(text, intent=""):
         if re.search(pattern, prose, re.I): return mode
     return "decide" if re.search(r"(?<![\w/.-])[/$]wheel\b", prose) else ""
 def wheel_line(data, text, intent, res, host):
-    if data.get("_silent"): return ""
+    if data.get("_silent") or res.get("handed_off", {}).get("research"): return ""  # another tool has no wheel_community.py
     mode = wheel_mode(text, intent)
     wheel = wheel_ref(res, host, data.get("cwd")) if mode else ""
     if not wheel: return ""

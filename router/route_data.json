@@ -1,6 +1,11 @@
 {
   "brief": "BRIEF (all session): turn a short or loose request into one precise, complete prompt for yourself, then act on that.\nTheir words are fixed: keep every name, path, number, length and format they gave, and never widen the job. Read the rest from this conversation and the machine first. Still missing: a harmless gap gets a sensible default; a gap that would send the work another way gets one question; never invent a limit or a fact.\nA complete prompt has: goal (what they want to be true afterwards), material (exact files, links, earlier turns), deliverable (count, format, reader), limits (money, time, size), what stays unchanged, and the check that proves it is done.\nPick the shape by what they mean, not by a word they used; combine two if needed; none fits -> use the list above.\n- change: only <part> of <thing> becomes <target>; everything else stays as it is; compare before and after.\n- complaint (\"not right\", \"ugly\", \"too fast\"): what they saw in <place>, what they expected, the cause, the smallest fix, checked in the same place.\n- rewrite: as <the professional who does this>, turn <raw text> into <count, format> for <reader>, <tone>, adding no facts.\n- extract: from <source> over <period>, each <item> with <fields>, its origin, and what was not covered.\n- find: <thing> that meets <every hard condition>, true as of <now>, with a link; say which conditions could not be checked.\n- choose: given <their situation and measurements>, one pick, the reason, and what would change it.\n- ideas: <count> ideas for <this exact person, product or scene> using <what they already have> within <cap>; nothing generic.\n- plan: <length> plan for <who> within <cap>, plus one variant with another priority, side by side.\n- prototype: from <sketch or reference>, a working preview of the core interaction first, then refine on what they see.\n- image: <subject, setting, light, style, framing>; one element changed per pass.\n- explain: <thing in front of them>, answering their exact question first, at <level>; a picture or quiz with explained answers if they want to learn it.\n- watch: <what> at <where>, alert when <threshold> through <channel>, silent otherwise.\n- verify: is <claim> true, evidence for and against, the safe next step.\n- errand: do <steps> in <app or site>, pause before paying, sending or deleting, report what was done.\nKeep the prompt to yourself, unless they ask for the prompt itself: then give it whole in one code block, ready to paste, and do not carry it out. If a guess changes the result, open with one line in their language saying how you read it. Skip all this for go-aheads and complete orders. DO lines, confirmations and safety rules win over it.",
-  "brief_skip": ["continue", "risky_action", "update_genie", "user_confused"],
+  "brief_skip": [
+    "continue",
+    "risky_action",
+    "update_genie",
+    "user_confused"
+  ],
   "assumptions": "After acting, end with a short ASSUMPTIONS list on the last line.",
   "do": {
     "ambiguous_request": "Ask ONE question that pins down the limiting constraint (what must not be touched, spend, or who will see the result); if the goal is unclear, offer at most 3 concrete readings. Once clear, use {wheel}.",
@@ -71,5 +76,39 @@
   "wheel_ref": {
     "claude": "the wheel skill (/wheel)",
     "codex": "$wheel"
+  },
+  "wheel_auto": {
+    "modes": [
+      [
+        "fix",
+        "(?<![\\w/.-])fix(?![a-zA-Z0-9_/.-])(?!\\()|修復|修好|根治|解決.{0,6}問題|壞了|壞掉|斷線|連不上|不能正確|報錯|能救不|(?:hook|connection).{0,20}(?:failed|refused)"
+      ],
+      [
+        "decide",
+        "^\\W*決定(?!那|這|了)|決定\\W*$|決策|擇新|依調研|評估|合理(?:嗎|頻率)|該不該|要不要"
+      ],
+      [
+        "design",
+        "優化|設計(?!的|了)|改造|健檢|瘦身|參考.{0,8}(?:方案|設計|專案)|重構"
+      ],
+      [
+        "research",
+        "調研|社群|龍頭|同類|類似(?:服務|工具|專案|方案)|成熟|輪子|業界|本來就.{0,12}[嗎？?]|有沒有(?:現成|更好|優化)"
+      ]
+    ],
+    "skip": "(?:修復?|做|完成|處理|解決|根治|設計)(?:好|完)?了?(?:嗎|沒有?)\\s*(?:[？?。！!,，]|$)|\\b(?:fixed|done|solved)\\b[^.]{0,12}\\?|^\\W*(?:全部|都|直接)?(?:合併|提交|推送|改名|commit|push|merge|rename)(?!.*(?:fix|修復|解決|調研))|[/$]wheel\\s+(?:f|force|off|pause)\\b",
+    "skip_intents": [
+      "risky_action",
+      "update_genie",
+      "user_confused"
+    ],
+    "args": {
+      "fix": "fix <the exact error or symptom>",
+      "decide": "<the open decision>",
+      "design": "<the thing to design or improve>",
+      "research": "<the question>"
+    },
+    "line": "WHEEL (auto, {mode}): run {wheel} {args} now; do not wait for the user to type it.",
+    "rule": "For these turns the community check is required, Quick included: run its wheel_community.py, open the threads that match, and put one line in the answer with what the community says plus a link, or which sources did not reply. Skip only for a purely mechanical order (merge, commit, delete, rename) or when this session already searched the same question; say so in one short clause."
   }
 }

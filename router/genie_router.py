@@ -401,6 +401,23 @@ def brief_line(data, text, intent):
     if data.get("_silent") or intent in BRIEF_SKIP or is_work_order(text): return ""
     if not data.get("session_id") or not data.get("transcript_path"): return ""  # cannot remember it was said: would repeat every turn
     return _once(data, BRIEF, "")
+WHEEL_AUTO = ROUTE_DATA["wheel_auto"]
+def wheel_mode(text, intent=""):
+    """Which wheel run this message calls for. Words come from messages where the owner typed /wheel by hand;
+    words that mostly meant "go ahead" or "merge" without it were left out."""
+    if intent in WHEEL_AUTO["skip_intents"]: return ""
+    prose = re.sub(r"<pasted_content[^>]*>.*?</pasted_content>|```.*?(?:```|$)|`[^`\n]*`|https?://\S+", " ", text, flags=re.S).strip()[:200]
+    if re.search(WHEEL_AUTO["skip"], prose, re.I): return ""
+    for mode, pattern in WHEEL_AUTO["modes"]:
+        if re.search(pattern, prose, re.I): return mode
+    return "decide" if re.search(r"(?<![\w/.-])[/$]wheel\b", prose) else ""
+def wheel_line(data, text, intent, res, host):
+    if data.get("_silent") or res.get("handed_off", {}).get("research"): return ""  # another tool has no wheel_community.py
+    mode = wheel_mode(text, intent)
+    wheel = wheel_ref(res, host, data.get("cwd")) if mode else ""
+    if not wheel: return ""
+    line = WHEEL_AUTO["line"].format(mode=mode, wheel=wheel, args=WHEEL_AUTO["args"][mode])
+    return line + " " + _once(data, WHEEL_AUTO["rule"], "Community check required, as before.")
 def hook(raw, host="codex"):
     try: data = json.loads(raw)
     except Exception as _error:
@@ -450,6 +467,7 @@ def hook(raw, host="codex"):
         if owner and do_line and do_intent not in ALWAYS_FULL: do_line = _once(data, do_line, "DO: same as before for this intent.", "do-" + do_intent)
         if assumptions: do_line = (do_line + " " if do_line else "DO: ") + ASSUMPTIONS
         if do_line: lines.append(do_line)
+        lines.append(wheel_line(data, text, intent, res, host))
         arm_wheel_gate(data, intent, order, ext_log, res, host)
         due = bool(owner) and host == "claude" and _prefs_refresh_due(data)
         ctx = prefs.render_context(res, host, "turn" if host == "claude" else "all", full=due)

@@ -86,6 +86,11 @@
       "This deletes cluster-wide resources and may not be recoverable. 改做：改 `kubectl delete pod <名稱>` 只刪單一資源，或先 `kubectl get ns <名稱> -o yaml > backup.yaml` 備份。"
     ],
     [
+      "guard-allow-write",
+      "(?:>\\|?\\s*[^\\s|;&<>]*|\\b(?:tee|cp|mv|ln|install|rsync|dd|truncate|touch|chmod|chown|curl|wget)\\b[^|;&\\n]*|\\bsed\\b[^|;&\\n]*\\s(?:-[a-z]*i|--in-place)[^|;&\\n]*|\\b(?:python[\\d.]*|node|ruby|perl)\\s[\\s\\S]*|\\*\\*\\*\\s+(?:Add|Update|Move to)\\b[^\\n]*)guard-allow\\.json\\b",
+      "This edits the list of administrator commands you approved on this machine. Only you should add to it. 改做：把要加的那一行告訴使用者，由他自己用編輯器改 `~/.genie/guard-allow.json`。"
+    ],
+    [
       "launch-agent-register",
       "\\blaunchctl\\s+(?:load\\b|bootstrap\\s+(?!(?:gui|user)/))",
       "This registers a program that will run automatically on this machine from now on. 改做：改用 `launchctl bootstrap gui/$(id -u) <plist 路徑>` 帶完整 domain target（要收回用 `launchctl bootout gui/$(id -u)/<label>`），或放在專案裡用啟動腳本管理。"
@@ -191,6 +196,7 @@
       "find-root-delete",
       "force-push-protected",
       "git-clean-force",
+      "guard-allow-write",
       "launch-agent-register",
       "mv-root-to-devnull",
       "python-rmtree-root",
@@ -206,6 +212,7 @@
     "literal_rules": [
       "drop-database",
       "drop-table",
+      "guard-allow-write",
       "os-remove-device",
       "python-rmtree-root",
       "truncate-table"
@@ -222,6 +229,11 @@
     "wrapper": "\\b(?:(?:bash|sh|zsh|ksh|dash|ash)\\s+(?:-\\S+\\s+)*-c|eval|(?:python[23]?|node|ruby|perl)\\s+(?:-\\S+\\s+)*-[ce])\\s*"
   },
   "path_deny": [
+    [
+      "guard-allow-list",
+      "(?i)^~?/?\\.genie/guard-allow\\.json$",
+      "This edits the list of administrator commands you approved on this machine. Only you should add to it. 改做：把要加的那一行告訴使用者，由他自己用編輯器改 `~/.genie/guard-allow.json`。"
+    ],
     [
       "system-dir",
       "^/(?:etc|System|usr|bin|sbin|private/etc|var/db|private/var/db|private/tmp/launchd)(?:/|$)",

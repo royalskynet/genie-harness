@@ -7,6 +7,7 @@ except Exception:
         pass
 import os
 import re
+import stat
 import sys
 import gate_common
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard_rules.json"),
@@ -165,18 +166,19 @@ TARGET_DENY_C = [(n, re.compile(p, re.IGNORECASE), pred, r) for n, p, pred, r in
 TARGET_WARN_C = [(n, re.compile(p, re.IGNORECASE), r) for n, p, r in TARGET_WARN]
 PATH_DENY_C = [(n, re.compile(p), r) for n, p, r in PATH_DENY]
 PATH_WARN_C = [(n, re.compile(p), r) for n, p, r in PATH_WARN]
-def inspect_command(cmd, _depth=0):
+def inspect_command(cmd, _depth=0, skip=()):
     if not cmd or not isinstance(cmd, str): return []
     hits = []
     stripped = _strip_comments(cmd)
     stripped = _resolve_local_vars(stripped)
     if _depth < 4:
-        for inner in _wrapped_scripts(stripped): hits.extend(inspect_command(inner, _depth + 1))
+        for inner in _wrapped_scripts(stripped): hits.extend(inspect_command(inner, _depth + 1, skip))
     if any(h[0] == "deny" for h in hits): return [h for h in hits if h[0] == "deny"][:1]
     live = _blank_quotes(_blank_heredocs(stripped))  # prose-safe: literals become spaces
     live = GLOB_ALT_RE.sub(lambda m: m.group(0).replace("|", "_"), live)
     sql_live = re.sub(r"[\"']", "", _sql_text(_mask_search(stripped)))  # literals rules need the statement text
     for name, rx, reason in BASH_DENY_C:
+        if name in skip: continue
         hay = sql_live if name in LITERAL_RULES else live
         if rx.search(hay): hits.append(("deny", name, reason))
     if any(h[0] == "deny" for h in hits): return [h for h in hits if h[0] == "deny"]
@@ -332,6 +334,25 @@ def _handed_off():
     except Exception as _error:
         _diagnostic('guard_dangerous', '_handed_off', _error)
         return False
+ADMIN_RULE = "sudo-privileged"
+def _local_admin_allow():
+    """Whole commands the user approved on this machine: {"sudo-privileged": ["..."]}. Any doubt means an empty list."""
+    try:
+        path = os.path.expanduser("~/.genie/guard-allow.json")
+        if not os.path.lexists(path): return frozenset()
+        # NONBLOCK: opening a FIFO must not hang the hook. No getuid (Windows): ownership is unknown, so stay empty.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, encoding="utf-8") as fh:
+            st = os.fstat(fh.fileno())
+            if not hasattr(os, "getuid") or st.st_uid != os.getuid() or not stat.S_ISREG(st.st_mode) or st.st_mode & 0o022:
+                return frozenset()
+            data = json.load(fh)
+        rows = data.get(ADMIN_RULE) if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not all(isinstance(r, str) for r in rows): return frozenset()
+        return frozenset(rows)
+    except Exception as _error:
+        _diagnostic('guard_dangerous', '_local_admin_allow', _error)
+        return frozenset()
 def _allowed_rules():
     raw = os.environ.get("GENIE_GUARD_ALLOW", "")
     return {n.strip() for n in raw.split(",") if n.strip()}
@@ -361,7 +382,11 @@ def main():
         hits = []
         if data.get("tool_name") == "Read": hits = inspect_read_path(tool_input.get("file_path"))
         else:
-            hits = inspect_command(tool_input.get("command"))
+            command = tool_input.get("command")
+            hits = inspect_command(command)
+            if data.get("tool_name") == "Bash" and any(h[1] == ADMIN_RULE for h in hits) and command.strip() in _local_admin_allow():
+                hits = inspect_command(command, skip=(ADMIN_RULE,))  # every other rule still judges the command
+                _log_bypass("guard-allow.json bypass: rule %s" % ADMIN_RULE)
             if not hits: hits = inspect_git(tool_input.get("command"), data.get("cwd"))
             if not hits:
                 for key in ("file_path", "path", "notebook_path"):

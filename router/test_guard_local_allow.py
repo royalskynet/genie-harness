@@ -126,7 +126,7 @@ def test_agent_cannot_write_the_list(guard):
         assert guard.denied(tool="Edit", file_path=path, new_string="{}"), path
     f = "~/.genie/guard-allow.json"
     for cmd in ("echo '{}' > " + f, "echo '{}' >>\"$HOME/.genie/guard-allow.json\"", "cd ~/.genie && echo x >guard-allow.json",
-                "echo x | tee " + f, "cp a.json " + f, "mv a.json " + f, "ln -s a.json " + f, "sed -i '' s/a/b/ " + f,
+                "echo x | tee " + f, "cp a.json " + f, "cp a.json " + f + " 2>/dev/null", "cp a.json " + f + " && ls", "rsync a.json " + f, "mv a.json " + f, "ln -s a.json " + f, "sed -i '' s/a/b/ " + f,
                 "chmod 600 " + f, "F=" + f + "; echo x > $F", "python3 -c \"open('" + f + "', 'w').write('x')\"",
                 "python3 - <<'EOF'\nopen('" + f + "', 'w')\nEOF", "cat > " + f + " <<'EOF'\n{}\nEOF",
                 "*** Begin Patch\n*** Update File: " + f + "\n*** End Patch"):
@@ -134,7 +134,8 @@ def test_agent_cannot_write_the_list(guard):
 
 
 def test_reading_or_naming_the_list_is_fine(guard):
-    for cmd in ("cat ~/.genie/guard-allow.json", "ls -l ~/.genie/guard-allow.json 2>/dev/null",
+    for cmd in ("cp ~/.genie/guard-allow.json ./guard-allow.backup.json", "cp ~/.genie/guard-allow.json /tmp/",
+                "cat ~/.genie/guard-allow.json", "ls -l ~/.genie/guard-allow.json 2>/dev/null",
                 "sed -n 1,5p ~/.genie/guard-allow.json", "git commit -m 'docs: explain guard-allow.json'"):
         assert not guard.denied(cmd), cmd
     assert not guard.denied(tool="Write", file_path="README.md", content="edit ~/.genie/guard-allow.json yourself")

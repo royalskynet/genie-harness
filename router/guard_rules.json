@@ -87,7 +87,7 @@
     ],
     [
       "guard-allow-write",
-      "(?:>\\|?\\s*[^\\s|;&<>]*|\\b(?:tee|cp|mv|ln|install|rsync|dd|truncate|touch|chmod|chown|curl|wget)\\b[^|;&\\n]*|\\bsed\\b[^|;&\\n]*\\s(?:-[a-z]*i|--in-place)[^|;&\\n]*|\\b(?:python[\\d.]*|node|ruby|perl)\\s[\\s\\S]*|\\*\\*\\*\\s+(?:Add|Update|Move to)\\b[^\\n]*)guard-allow\\.json\\b",
+      "(?:>\\|?\\s*[^\\s|;&<>]*|\\b(?:tee|mv|ln|dd|truncate|touch|chmod|chown|curl|wget)\\b[^|;&\\n]*|\\bsed\\b[^|;&\\n]*\\s(?:-[a-z]*i|--in-place)[^|;&\\n]*|\\b(?:python[\\d.]*|node|ruby|perl)\\s[\\s\\S]*|\\*\\*\\*\\s+(?:Add|Update|Move to)\\b[^\\n]*)guard-allow\\.json\\b|\\b(?:cp|install|rsync)\\b(?:[^|;&\\n]*\\s)?[^\\s|;&]*guard-allow\\.json\\s*(?:$|[|;&\\n<>)]|\\d+>)",
       "This edits the list of administrator commands you approved on this machine. Only you should add to it. 改做：把要加的那一行告訴使用者，由他自己用編輯器改 `~/.genie/guard-allow.json`。"
     ],
     [
